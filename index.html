@@ -87,6 +87,9 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
   <section id="v-licenses" hidden><div id="lics"></div></section>
   <section id="v-wallet" hidden><h3>Wallet requests waiting</h3><p class="note">Real deposits, real withdrawals and bot payments are automatic and never appear here. This list is for demo requests and anything stuck.</p><div id="wal"></div></section>
   <section id="v-plans" hidden>
+    <h3>Targets for new joiners</h3><p class="note">Changing a target updates what customers see on the plan cards. Members who already joined keep the target they saw when they joined.</p><div class="card" id="tgts"></div>
+    <h3>Add a member manually</h3><p class="note">For members who paid you directly. They are added to today's enrolment group as confirmed, and get an investment ID.</p>
+    <div class="card"><div class="g3"><div><label>Member name</label><input id="mn"></div><div><label>Plan</label><select id="mp"></select></div><div><label>Amount (USD)</label><input id="ma" type="number"></div></div><button class="btn" id="madd">Add member</button><div class="msg" id="mmsg"></div></div>
     <h3>Real plan contributions waiting</h3><p class="note">Only REAL plans are listed here. Demo plans confirm and pay out automatically.</p><div id="pend"></div>
     <h3>Daily groups (cohorts)</h3><div class="sx" id="coh"></div>
     <h3>Settle a group</h3><div id="calc" class="card"><p class="note">Pick a matured group above, then enter the total you hold after trading.</p></div>
@@ -123,7 +126,7 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,collection,doc,getDoc,setDoc,updateDoc,onSnapshot,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,doc,getDoc,getDocs,query,where,setDoc,updateDoc,onSnapshot,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const app=initializeApp({apiKey:"AIzaSyBTMWE--vpIlQPS081VEv1RoaGCDbvIZhM",authDomain:"the-kingdom-trader-app.firebaseapp.com",projectId:"the-kingdom-trader-app",storageBucket:"the-kingdom-trader-app.firebasestorage.app",messagingSenderId:"590959238217",appId:"1:590959238217:web:3fc9f54aec6ccaa14ab398"});
 const auth=getAuth(app),db=getFirestore(app),ADMIN='thekingdomtrader7@gmail.com';
 const $=i=>document.getElementById(i),esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -131,10 +134,10 @@ const money=n=>(n<0?'−':'')+'$'+(Math.round(Math.abs(n)*100)/100).toLocaleStri
 const H=3600000,D=86400000,EAT=3*H,snap=s=>s.docs.map(d=>({...d.data(),id:d.id}));
 const ms=t=>t&&t.toMillis?t.toMillis():(typeof t==='number'?t:0),fd=t=>t?new Date(t).toLocaleDateString('en-GB',{timeZone:'Africa/Kampala',day:'numeric',month:'short',year:'numeric'}):'—';
 const say=(id,t,ok)=>{const e=$(id);e.textContent=t;e.style.color=ok?'var(--buy)':'var(--sell)'};
-const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],sel:new Set(),calc:null,subs:[]};
+const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],ps:[],sel:new Set(),calc:null,subs:[]};
 const PLANS={w2:{n:'2-week plan',d:14},m1:{n:'1-month plan',d:30},m3:{n:'3-month plan',d:90},m6:{n:'6-month plan',d:180}};
 const TABS=[['orders','Orders'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['settings','Settings']];
-function tabs(){const w=S.led.filter(e=>e.status==='pending').length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={wallet:w,plans:p,trf:S.trf.filter(t=>t.status==='out'&&t.dueBack-Date.now()<=3*D).length};
+function tabs(){const w=S.led.filter(walPend).length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={wallet:w,plans:p,trf:S.trf.filter(t=>t.status==='out'&&t.dueBack-Date.now()<=3*D).length};
   const tb=$('tabs'),prev=tb.scrollLeft;
   tb.innerHTML=TABS.map(([k,n])=>`<button class="tab ${cur===k?'on':''}" data-t="${k}">${n}${b[k]?`<b>${b[k]}</b>`:''}</button>`).join('');
   tb.scrollLeft=prev;
@@ -160,11 +163,17 @@ function lics(){$('lics').innerHTML=S.lic.length?S.lic.sort((a,b)=>ms(b.createdA
 $('lics').onclick=async e=>{const b=e.target.closest('[data-lic]');if(b)await updateDoc(doc(db,'licenses',b.dataset.lic),{status:b.dataset.to})};
 
 /* ---------- WALLET ---------- */
+const walPend=e=>(e.status==='pending'||e.status==='processing')&&e.type!=='plan_join';
 const bal=(uid,mode)=>S.led.filter(e=>e.uid===uid&&e.status==='completed'&&String(e.mode||'demo').toLowerCase()===mode).reduce((a,e)=>a+e.amount,0);
-function wal(){const L=S.led.filter(e=>e.status==='pending').sort((a,b)=>b.createdAt-a.createdAt);
-  $('wal').innerHTML=L.length?`<div class="sx"><table><tr><th>Date</th><th>Member</th><th>Type</th><th>Mode</th><th class="num">Amount</th><th></th></tr>${L.map(e=>`<tr><td>${fd(e.createdAt)}</td><td>${esc(e.name||e.email)}</td><td>${esc(e.type)}</td><td>${esc(e.mode||'demo')}</td><td class="num">${money(e.amount)}</td><td><button class="btn s" data-ok="${e.id}">Confirm</button><button class="btn s g" data-no="${e.id}">Reject</button></td></tr>`).join('')}</table></div>`:'<p class="note">Nothing waiting.</p>'}
+function wal(){const L=S.led.filter(walPend).sort((a,b)=>b.createdAt-a.createdAt);
+  $('wal').innerHTML=L.length?`<div class="sx"><table><tr><th>Date</th><th>Member</th><th>Type</th><th>Mode</th><th class="num">Amount</th><th></th></tr>${L.map(e=>`<tr><td>${fd(e.createdAt)}</td><td>${esc(e.name||e.email)}</td><td>${esc(e.type)}</td><td>${esc(e.mode||'demo')}</td><td class="num">${money(e.amount)}</td><td><button class="btn s" data-ok="${e.id}">${e.type==='withdrawal'?'Mark released':'Confirm'}</button><button class="btn s g" data-no="${e.id}">Reject</button></td></tr>`).join('')}</table></div>`:'<p class="note">Nothing waiting.</p>'}
 $('wal').onclick=async e=>{const o=e.target.closest('[data-ok]'),n=e.target.closest('[data-no]');
-  if(o){const x=S.led.find(z=>z.id===o.dataset.ok);if(x.amount<0&&bal(x.uid,String(x.mode||'demo').toLowerCase())<-x.amount-.005)return alert('This member does not have enough completed balance.');await updateDoc(doc(db,'ledger',x.id),{status:'completed',completedAt:Date.now(),confirmedBy:'admin'})}
+  if(o){const x=S.led.find(z=>z.id===o.dataset.ok);if(x.amount<0&&bal(x.uid,String(x.mode||'demo').toLowerCase())<-x.amount-.005)return alert('This member does not have enough completed balance.');const b=writeBatch(db);b.update(doc(db,'ledger',x.id),{status:'completed',completedAt:Date.now(),confirmedBy:'admin'});
+    if(x.type==='purchase'&&x.refKind==='request'){let L={};const rs=await getDocs(query(collection(db,'requests'),where('ticketId','==',x.refId)));
+      for(const d of rs.docs){const rd=d.data();try{const pf=await getDoc(doc(db,'productFiles',rd.title||rd.service||''));L=(pf.exists()&&pf.data().downloadLinks)||{}}catch(er){}
+        const pl=(rd.platforms&&rd.platforms.length)?rd.platforms:[rd.platform],upd={status:'Completed',note:'Payment received from wallet.'};if(pl.length===1&&L[pl[0]])upd.deliveryLink=L[pl[0]];b.update(doc(db,'requests',d.id),upd)}
+      const ls=await getDocs(query(collection(db,'licenses'),where('ticketId','==',x.refId)));ls.forEach(ld=>{const lk=L[ld.data().platform];if(lk)b.update(doc(db,'licenses',ld.id),{deliveryLink:lk})})}
+    await b.commit()}
   if(n&&confirm('Reject this request?'))await updateDoc(doc(db,'ledger',n.dataset.no),{status:'rejected',completedAt:Date.now()})};
 
 /* ---------- PLANS ---------- */
@@ -264,6 +273,21 @@ $('tx').onclick=async()=>{const L=trfList();if(!L.length)return say('tm','Nothin
 const opt=a=>a.map(k=>`<option value="${k}">${PLANS[k].n}</option>`).join('');
 $('mf').innerHTML=opt(PK);$('mt').innerHTML=opt(PK);$('mf').value='m3';$('mt').value='m1';$('tp').innerHTML='<option value="">All plans</option>'+opt(PK);
 
+/* ---------- TARGETS AND MANUAL MEMBERS (moved from the main site) ---------- */
+const DEF={w2:.04,m1:.08,m3:.2,m6:.4},tgtOf=k=>{const d=S.ps.find(x=>x.id===k);return d&&typeof d.target==='number'?d.target:DEF[k]};
+let tgKey='';
+function fTgt(){const k=JSON.stringify(S.ps.map(x=>[x.id,x.target]));if(k===tgKey&&$('tgts').children.length)return;tgKey=k;
+  $('tgts').innerHTML=Object.keys(PLANS).map(k=>`<div class="row" style="justify-content:flex-start;gap:10px"><span style="width:110px">${PLANS[k].n}</span><input type="number" step="0.5" style="max-width:120px" value="${Math.round(tgtOf(k)*1000)/10}" data-tgt="${k}"><span class="note">%</span><button class="btn s g" data-settgt="${k}">Save %</button></div>`).join('')+'<div class="msg" id="tgm"></div>'}
+$('tgts').onclick=async e=>{const b=e.target.closest('[data-settgt]');if(!b)return;const k=b.dataset.settgt,v=parseFloat($('tgts').querySelector('[data-tgt="'+k+'"]').value);
+  if(isNaN(v)||v<0||v>200)return say('tgm','Enter a target between 0 and 200%.');
+  try{await setDoc(doc(db,'planSettings',k),{target:Math.round(v*10)/1000,updatedAt:Date.now()});say('tgm','Saved ✓ '+PLANS[k].n+' is now '+v+'%.',1)}catch(x){say('tgm',x.message)}};
+$('madd').onclick=async()=>{const nm=$('mn').value.trim(),pk=$('mp').value,am=parseFloat($('ma').value);
+  if(!nm||!(am>=10))return say('mmsg','Enter a name and an amount of at least $10.');
+  try{const b=writeBatch(db),c=dates(pk,winFor(Date.now()),true),id=(await takeIds(b,1,'inv'))[0];
+    b.set(doc(collection(db,'contributions')),{uid:'manual:'+Date.now(),name:nm,email:'',plan:pk,amount:am,status:'active',cohortId:c.id,winStart:c.ws,open:true,startAt:c.startAt,maturesAt:c.mat,t:tgtOf(pk),method:'Added by admin',source:'manual',mode:'real',invId:id,createdAt:Date.now(),confirmedAt:Date.now()});
+    await b.commit();$('mn').value='';$('ma').value='';say('mmsg','Added ✓ '+nm+' · '+id,1)}catch(x){say('mmsg',x.message)}};
+$('mp').innerHTML=Object.keys(PLANS).map(k=>`<option value="${k}">${PLANS[k].n}</option>`).join('');
+
 /* ---------- PRODUCTS (with tiers) ---------- */
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function tierRow(t={}){const d=document.createElement('div');d.className='tier';d.innerHTML=`<div class="g3"><div><label>Tier name</label><input class="tn" value="${esc(t.name||'')}" placeholder="e.g. Lite"></div><div><label>Buy price ($)</label><input class="tb" type="number" value="${t.buyPrice||''}"></div><div><label>Rent per month ($)</label><input class="tr" type="number" value="${t.rentPrice||''}"></div></div>
@@ -295,12 +319,12 @@ $('saveFx').onclick=async()=>{try{await setDoc(doc(db,'settings','exchangeRate')
 /* ---------- LOGIN AND LIVE DATA ---------- */
 $('go').onclick=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(x){say('lm','Wrong email or password.')}};
 $('out').onclick=()=>signOut(auth);
-const all=()=>{tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods()};
+const all=()=>{fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods()};
 onAuthStateChanged(auth,u=>{S.subs.forEach(f=>f());S.subs=[];const ok=!!u&&u.email===ADMIN;$('login').hidden=ok;$('app').hidden=!ok;$('out').hidden=!u;
   if(u&&!ok){say('lm','This email is not the owner. Logged out.');signOut(auth);return}
   if(!ok)return;
   const w=(n,k)=>S.subs.push(onSnapshot(collection(db,n),s=>{S[k]=snap(s);all()},e=>console.error(n,e)));
-  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');
+  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');w('planSettings','ps');onSnapshot(collection(db,'planSettings'),s=>{const have=new Set(s.docs.map(d=>d.id));Object.keys(DEF).forEach(k=>{if(!have.has(k))setDoc(doc(db,'planSettings',k),{target:DEF[k],updatedAt:Date.now()}).catch(()=>{})})},()=>{});
   getDoc(doc(db,'settings','exchangeRate')).then(s=>{if(s.exists())$('fx').value=s.data().usdToUgx||''}).catch(()=>{});
   setInterval(()=>{$('clock').textContent=new Date().toLocaleString('en-GB',{timeZone:'Africa/Kampala'})+' EAT'},1000)});
 </script>
