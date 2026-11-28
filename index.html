@@ -22,8 +22,8 @@ h2{font-size:24px;margin:22px 0 4px}h3{font-size:16px;margin:22px 0 8px}
 .note{color:var(--dim);font-size:13px}
 .tabs{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;position:sticky;top:64px;z-index:4;margin:0 -18px 14px;padding:10px 18px;background:rgba(8,8,9,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .tabs::-webkit-scrollbar{display:none}
-.tab[data-t=orders]{--c:#5AA9FF}.tab[data-t=licenses]{--c:#B28DFF}.tab[data-t=wallet]{--c:#F2B84B}.tab[data-t=plans]{--c:#3DD6C6}.tab[data-t=products]{--c:#FF8A5B}.tab[data-t=settings]{--c:#A0A3AB}
-#v-orders{--c:#5AA9FF}#v-licenses{--c:#B28DFF}#v-wallet{--c:#F2B84B}#v-plans{--c:#3DD6C6}#v-products{--c:#FF8A5B}#v-settings{--c:#A0A3AB}
+.tab[data-t=orders]{--c:#5AA9FF}.tab[data-t=licenses]{--c:#B28DFF}.tab[data-t=wallet]{--c:#F2B84B}.tab[data-t=plans]{--c:#3DD6C6}.tab[data-t=products]{--c:#FF8A5B}.tab[data-t=settings]{--c:#A0A3AB}.tab[data-t=invs]{--c:#E7C65B}.tab[data-t=trf]{--c:#FF6FA8}
+#v-orders{--c:#5AA9FF}#v-licenses{--c:#B28DFF}#v-wallet{--c:#F2B84B}#v-plans{--c:#3DD6C6}#v-products{--c:#FF8A5B}#v-settings{--c:#A0A3AB}#v-invs{--c:#E7C65B}#v-trf{--c:#FF6FA8}
 section .card{border-top:2px solid var(--c,var(--line))}
 section h3,section .eyebrow{color:var(--c,var(--gold))}
 .tab{flex:0 0 auto;display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:10px 16px;border-radius:999px;cursor:pointer;font:500 14px Inter;min-height:42px;white-space:nowrap}
@@ -92,6 +92,19 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
     <h3>Settle a group</h3><div id="calc" class="card"><p class="note">Pick a matured group above, then enter the total you hold after trading.</p></div>
     <h3>Plan withdrawals waiting</h3><div id="wds"></div>
   </section>
+  <section id="v-invs" hidden><input id="iq" placeholder="Search investment ID, name or ticket"><p class="note">Every real plan investment has its own investment ID. It is given when you confirm the contribution.</p><div id="invs"></div></section>
+  <section id="v-trf" hidden>
+    <h3>Plan wallets</h3><p class="note">Home = what members put into the plan. Held now = home − sent out + received.</p><div class="sx" id="pw"></div>
+    <h3>Move money between plans</h3>
+    <div class="card"><div class="g3"><div><label>From plan</label><select id="mf"></select></div><div><label>To plan</label><select id="mt"></select></div><div><label>Reason (optional)</label><input id="mr" placeholder="e.g. few investors in this plan"></div></div>
+      <div id="ml"></div><p class="note" id="msum"></p>
+      <button class="btn" id="mgo">Move selected</button><button class="btn g" id="msa">Select all</button><div class="msg" id="mm"></div></div>
+    <h3>Transfer tracker</h3>
+    <div class="card"><div class="g3"><div><label>Moved from date</label><input id="tf" type="date"></div><div><label>Moved to date</label><input id="tt" type="date"></div><div><label>Plan</label><select id="tp"></select></div></div>
+      <div class="g2"><div><label>Status</label><select id="ts"><option value="">All</option><option value="out">Out</option><option value="returned">Returned</option></select></div><div><label>Search</label><input id="tq" placeholder="Investment ID, transfer ID or name"></div></div>
+      <button class="btn" id="tx">Export to Excel</button><div class="msg" id="tm"></div></div>
+    <div class="sx" id="trk"></div>
+  </section>
   <section id="v-products" hidden>
     <div class="card"><div class="eyebrow">Add or update a product</div><p class="note">Using a name that already exists updates it.</p>
       <div class="g2"><div><label>Product name</label><input id="pn"></div></div>
@@ -118,10 +131,10 @@ const money=n=>(n<0?'−':'')+'$'+(Math.round(Math.abs(n)*100)/100).toLocaleStri
 const H=3600000,D=86400000,EAT=3*H,snap=s=>s.docs.map(d=>({...d.data(),id:d.id}));
 const ms=t=>t&&t.toMillis?t.toMillis():(typeof t==='number'?t:0),fd=t=>t?new Date(t).toLocaleDateString('en-GB',{timeZone:'Africa/Kampala',day:'numeric',month:'short',year:'numeric'}):'—';
 const say=(id,t,ok)=>{const e=$(id);e.textContent=t;e.style.color=ok?'var(--buy)':'var(--sell)'};
-const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],calc:null,subs:[]};
+const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],sel:new Set(),calc:null,subs:[]};
 const PLANS={w2:{n:'2-week plan',d:14},m1:{n:'1-month plan',d:30},m3:{n:'3-month plan',d:90},m6:{n:'6-month plan',d:180}};
-const TABS=[['orders','Orders'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['products','Products'],['settings','Settings']];
-function tabs(){const w=S.led.filter(e=>e.status==='pending').length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={wallet:w,plans:p};
+const TABS=[['orders','Orders'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['settings','Settings']];
+function tabs(){const w=S.led.filter(e=>e.status==='pending').length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={wallet:w,plans:p,trf:S.trf.filter(t=>t.status==='out'&&t.dueBack-Date.now()<=3*D).length};
   const tb=$('tabs'),prev=tb.scrollLeft;
   tb.innerHTML=TABS.map(([k,n])=>`<button class="tab ${cur===k?'on':''}" data-t="${k}">${n}${b[k]?`<b>${b[k]}</b>`:''}</button>`).join('');
   tb.scrollLeft=prev;
@@ -163,7 +176,7 @@ function cohorts(){const m={};realCon().forEach(x=>{if(!x.plan||!x.winStart)retu
 const act=c=>c.c.filter(x=>x.status==='active'),sum=l=>l.reduce((a,m)=>a+m.amount,0);
 function stat(c){const n=Date.now();if(!act(c).length&&c.c.some(x=>x.status==='settled'||x.status==='closed'))return'Settled';return n<c.startAt?'Starting':n<c.mat?'Running':'Matured'}
 function calc(l,fin){const st=sum(l),pr=Math.max(0,fin-st),tp=l.reduce((a,m)=>a+m.amount*m.t,0),f=st>0?Math.min(1,fin/st):0,g=tp>0?Math.min(1,pr/tp):0;let paid=0;
-  const rows=l.map(m=>{const pay=Math.round((m.amount*f+m.amount*m.t*g)*100)/100;paid+=pay;const need=m.amount*(1+m.t);return{id:m.id,name:m.name||m.email,amount:m.amount,pay,out:pay>=need-.005?'ok':(pay>=m.amount-.005?'mid':'bad')}});
+  const rows=l.map(m=>{const pay=Math.round((m.amount*f+m.amount*m.t*g)*100)/100;paid+=pay;const need=m.amount*(1+m.t);return{id:m.id,inv:m.invId||'',name:m.name||m.email,amount:m.amount,pay,out:pay>=need-.005?'ok':(pay>=m.amount-.005?'mid':'bad')}});
   return{rows,st,fee:Math.max(0,Math.round((fin-paid)*100)/100)}}
 function plans(){
   const pe=realCon().filter(c=>c.status==='pending');
@@ -175,20 +188,81 @@ function plans(){
   const w=S.wd.filter(x=>x.status==='requested');
   $('wds').innerHTML=w.length?w.map(x=>`<div class="card row"><span>${esc(x.name||x.email||'')} · ${money(x.amount)}</span><button class="btn s" data-rel="${x.id}">Mark as released</button></div>`).join(''):'<p class="note">None waiting.</p>'}
 function cout(){const c=cohorts().find(x=>x.id===S.calc),f=parseFloat($('fin').value);if(!c)return;if(!(f>=0)){$('cout').innerHTML='';return}
-  const r=calc(act(c),f),can=stat(c)==='Matured';
-  $('cout').innerHTML=`<div class="sx"><table><tr><th>Member</th><th class="num">Put in</th><th class="num">Payout</th></tr>${r.rows.map(x=>`<tr><td>${esc(x.name)}</td><td class="num">${money(x.amount)}</td><td class="num"><span class="pill ${x.out}">${money(x.pay)}</span></td></tr>`).join('')}</table></div><p class="note">Total put in ${money(r.st)} · our fee above targets ${money(r.fee)}</p><button class="btn" id="settle" ${can?'':'disabled'}>Record settlement and pay members' wallets</button>${can?'':'<p class="note">Available once the group has matured.</p>'}`}
+  const r=calc(act(c),f),held=act(c).filter(m=>outOf(m.id)).length,can=stat(c)==='Matured'&&!held;
+  $('cout').innerHTML=`<div class="sx"><table><tr><th>Member</th><th class="num">Put in</th><th class="num">Payout</th></tr>${r.rows.map(x=>`<tr><td>${esc(x.name)}${x.inv?'<br><span class="note mono">'+esc(x.inv)+'</span>':''}</td><td class="num">${money(x.amount)}</td><td class="num"><span class="pill ${x.out}">${money(x.pay)}</span></td></tr>`).join('')}</table></div><p class="note">Total put in ${money(r.st)} · our fee above targets ${money(r.fee)}</p><button class="btn" id="settle" ${can?'':'disabled'}>Record settlement and pay members' wallets</button>${can?'':'<p class="note">'+(held?held+' investment(s) in this group still have money out on transfer. Return it first (Transfers tab).':'Available once the group has matured.')+'</p>'}`}
 document.addEventListener('click',async e=>{const t=e.target;let q;
   if((q=t.closest('[data-calc]'))){S.calc=q.dataset.calc;plans();$('calc').scrollIntoView({behavior:'smooth'});return}
   if((q=t.closest('[data-cok]'))){const x=S.con.find(z=>z.id===q.dataset.cok),b=writeBatch(db);
     if(x.fundedBy==='wallet'){const le=S.led.find(l=>l.refId===x.id&&l.status==='pending');if(le){if(bal(x.uid,String(le.mode||'demo').toLowerCase())<x.amount-.005)return alert('Not enough completed wallet balance.');b.update(doc(db,'ledger',le.id),{status:'completed',completedAt:Date.now(),confirmedBy:'admin'})}}
-    b.update(doc(db,'contributions',x.id),{status:'active',confirmedAt:Date.now()});await b.commit();return}
+    const upd={status:'active',confirmedAt:Date.now()};if(!x.invId){try{upd.invId=(await takeIds(b,1,'inv'))[0]}catch(er){console.error('Investment ID not assigned',er)}}
+    b.update(doc(db,'contributions',x.id),upd);await b.commit();return}
   if((q=t.closest('[data-cno]'))){if(!confirm('Reject and remove this contribution?'))return;const b=writeBatch(db);b.delete(doc(db,'contributions',q.dataset.cno));S.led.filter(l=>l.refId===q.dataset.cno&&l.status==='pending').forEach(l=>b.update(doc(db,'ledger',l.id),{status:'rejected',completedAt:Date.now()}));await b.commit();return}
   if((q=t.closest('[data-rel]'))){await updateDoc(doc(db,'withdrawals',q.dataset.rel),{status:'released',releasedAt:Date.now()});return}
-  if(t.closest('#settle')){const c=cohorts().find(x=>x.id===S.calc),f=parseFloat($('fin').value);if(!c||!(f>=0)||!confirm('Pay out this group now? This cannot be undone.'))return;
+  if(t.closest('#settle')){const c=cohorts().find(x=>x.id===S.calc),f=parseFloat($('fin').value);if(!c||!(f>=0))return;if(act(c).some(m=>outOf(m.id)))return alert('Some money from this group is still out on transfer. Return it first.');if(!confirm('Pay out this group now? This cannot be undone.'))return;
     const r=calc(act(c),f),by={};act(c).forEach(a=>by[a.id]=a);const b=writeBatch(db);
     r.rows.forEach(x=>{const m=by[x.id];b.update(doc(db,'contributions',x.id),{status:'closed',payout:x.pay,out:x.out,settlement:{final:f,fee:r.fee,at:Date.now()}});
       if(m.uid&&String(m.uid).indexOf('manual:')!==0&&x.pay>0)b.set(doc(collection(db,'ledger')),{uid:m.uid,name:m.name||'',email:m.email||'',type:'plan_payout',mode:cm(m),amount:x.pay,status:'completed',refKind:'contribution',refId:x.id,service:'Investments',method:'Plan payout',note:PLANS[c.plan].n,createdBy:'admin',createdAt:Date.now(),completedAt:Date.now()})});
     await b.commit();S.calc=null;$('calc').innerHTML='<p class="note">Settled ✓ Members were paid into their wallets.</p>'}});
+
+/* ---------- INVESTMENT IDS · PLAN WALLETS · TRANSFERS ---------- */
+const PK=Object.keys(PLANS),pn=k=>PLANS[k]?PLANS[k].n:esc(k);
+const matOf=x=>x.maturesAt||dates(x.plan,x.winStart,x.open).mat,outOf=cid=>S.trf.find(t=>t.contributionId===cid&&t.status==='out'),joined=x=>ms(x.createdAt)||x.winStart||0;
+const dayMs=(v,end)=>v?new Date(v+(end?'T23:59:59.999':'T00:00:00')+'+03:00').getTime():null;
+async function takeIds(b,n,kind){const r=doc(db,'settings','counters'),s=await getDoc(r),c=s.exists()?s.data():{},pre=(kind==='inv'?'KTI-':'TRF-')+new Date().getFullYear()+'-';let i=c[kind]||0;const ids=[];for(let k=0;k<n;k++){i++;ids.push(pre+String(i).padStart(6,'0'))}b.set(r,{[kind]:i},{merge:true});return ids}
+
+/* investments list */
+const invPool=()=>realCon().filter(x=>x.plan&&x.status!=='pending'&&x.status!=='rejected');
+function fInv(){const q=($('iq').value||'').trim().toLowerCase(),A=invPool(),miss=A.filter(x=>!x.invId).length,
+  L=A.filter(x=>!q||[x.invId,x.name,x.email,x.ticketId,x.id].join(' ').toLowerCase().includes(q)).sort((a,b)=>joined(b)-joined(a)).slice(0,300);
+  $('invs').innerHTML=(miss?`<div class="card row"><span class="note">${miss} older investment(s) have no ID yet.</span><button class="btn s" id="asg">Give them IDs</button><span class="note" id="asm"></span></div>`:'')+
+  (L.length?`<div class="sx"><table><tr><th>Investment ID</th><th>Member</th><th>Plan</th><th class="num">Amount</th><th>Joined</th><th>Matures</th><th>Status</th><th>Money is</th></tr>${L.map(x=>{const o=outOf(x.id);return`<tr><td class="mono">${esc(x.invId||'—')}</td><td>${esc(x.name||x.email||'')}</td><td>${pn(x.plan)}</td><td class="num">${money(x.amount)}</td><td>${fd(joined(x))}</td><td>${fd(matOf(x))}</td><td><span class="pill ${x.status==='active'?'ok':'mid'}">${esc(x.status)}</span></td><td>${o?'<span class="pill mid">Out → '+pn(o.toPlan)+'</span>':'At home'}</td></tr>`}).join('')}</table></div>`:'<p class="note">No investments found.</p>')}
+$('iq').oninput=fInv;
+$('invs').onclick=async e=>{if(!e.target.closest('#asg'))return;
+  const A=invPool().filter(x=>!x.invId).sort((a,b)=>joined(a)-joined(b)).slice(0,400);if(!A.length)return;
+  try{const b=writeBatch(db),ids=await takeIds(b,A.length,'inv');A.forEach((x,i)=>b.update(doc(db,'contributions',x.id),{invId:ids[i]}));await b.commit()}catch(x){const m=$('asm');if(m)m.textContent=' '+x.message}};
+
+/* plan wallets */
+function walletRows(){const O=S.trf.filter(t=>t.status==='out');return PK.map(k=>{const home=sum(realCon().filter(x=>x.plan===k&&x.status==='active')),o=O.filter(t=>t.fromPlan===k).reduce((a,t)=>a+t.amount,0),i=O.filter(t=>t.toPlan===k).reduce((a,t)=>a+t.amount,0);return{n:PLANS[k].n,home,o,i,held:home-o+i}})}
+function fWal(){$('pw').innerHTML=`<table><tr><th>Plan wallet</th><th class="num">Home capital</th><th class="num">Sent out</th><th class="num">Received</th><th class="num">Held now</th></tr>${walletRows().map(r=>`<tr><td>${r.n}</td><td class="num">${money(r.home)}</td><td class="num">${r.o?'−'+money(r.o):'—'}</td><td class="num">${r.i?'+'+money(r.i):'—'}</td><td class="num"><b>${money(r.held)}</b></td></tr>`).join('')}</table>`}
+
+/* move money */
+function fMv(){const from=$('mf').value,L=realCon().filter(x=>x.plan===from&&x.status==='active'&&!outOf(x.id)).sort((a,b)=>joined(a)-joined(b));
+  S.sel=new Set([...S.sel].filter(id=>L.some(x=>x.id===id)));
+  $('ml').innerHTML=L.length?`<div class="sx"><table><tr><th></th><th>Investment ID</th><th>Member</th><th class="num">Amount</th><th>Matures</th></tr>${L.map(x=>`<tr><td><input type="checkbox" data-sel="${x.id}" ${S.sel.has(x.id)?'checked':''} style="width:auto;min-height:0"></td><td class="mono">${esc(x.invId||'given on move')}</td><td>${esc(x.name||x.email||'')}</td><td class="num">${money(x.amount)}</td><td>${fd(matOf(x))}</td></tr>`).join('')}</table></div>`:'<p class="note">No active investments sitting at home in this plan.</p>';fSum()}
+function fSum(){const t=[...S.sel].reduce((a,id)=>{const x=S.con.find(z=>z.id===id);return a+(x?x.amount:0)},0);$('msum').textContent=S.sel.size?S.sel.size+' selected · '+money(t):''}
+$('mf').onchange=()=>{S.sel.clear();fMv()};
+$('ml').onchange=e=>{const c=e.target.closest('[data-sel]');if(!c)return;c.checked?S.sel.add(c.dataset.sel):S.sel.delete(c.dataset.sel);fSum()};
+$('msa').onclick=()=>{document.querySelectorAll('#ml [data-sel]').forEach(c=>{c.checked=true;S.sel.add(c.dataset.sel)});fSum()};
+$('mgo').onclick=async()=>{const from=$('mf').value,to=$('mt').value,reason=$('mr').value.trim();
+  if(from===to)return say('mm','Pick two different plans.');
+  const items=[...S.sel].map(id=>S.con.find(x=>x.id===id)).filter(x=>x&&x.plan===from&&x.status==='active'&&!outOf(x.id));
+  if(!items.length)return say('mm','Tick at least one investment to move.');
+  if(!confirm('Move '+items.length+' investment(s), '+money(sum(items))+', from the '+PLANS[from].n+' wallet to the '+PLANS[to].n+' wallet?'))return;
+  try{const b=writeBatch(db),need=items.filter(x=>!x.invId),iv={};
+    if(need.length){const ids=await takeIds(b,need.length,'inv');need.forEach((x,i)=>{iv[x.id]=ids[i];b.update(doc(db,'contributions',x.id),{invId:ids[i]})})}
+    const tid=await takeIds(b,items.length,'trf'),now=Date.now();
+    items.forEach((x,i)=>b.set(doc(collection(db,'transfers')),{trfId:tid[i],invId:x.invId||iv[x.id],contributionId:x.id,ticketId:x.ticketId||'',uid:x.uid||'',name:x.name||x.email||'',fromPlan:from,toPlan:to,amount:x.amount,reason,status:'out',outAt:now,dueBack:matOf(x),returnedAt:null,createdBy:'admin'}));
+    await b.commit();S.sel.clear();$('mr').value='';say('mm','Moved ✓ '+items.length+' investment(s) are now tracked as Out.',1)}catch(x){say('mm',x.message)}};
+
+/* tracker */
+const trfList=()=>{const a=dayMs($('tf').value),z=dayMs($('tt').value,1),p=$('tp').value,s=$('ts').value,q=$('tq').value.trim().toLowerCase();
+  return S.trf.filter(t=>(!a||t.outAt>=a)&&(!z||t.outAt<=z)&&(!p||t.fromPlan===p||t.toPlan===p)&&(!s||t.status===s)&&(!q||[t.trfId,t.invId,t.name].join(' ').toLowerCase().includes(q))).sort((x,y)=>y.outAt-x.outAt)};
+const dueTag=t=>{if(t.status!=='out')return'';const d=Math.ceil((t.dueBack-Date.now())/D);return d<0?' <span class="pill bad">overdue</span>':d<=3?' <span class="pill mid">due soon</span>':''};
+function fTrk(){const L=trfList(),o=L.filter(t=>t.status==='out');
+  $('trk').innerHTML=L.length?`<p class="note">${L.length} transfer(s) · ${o.length} still out · ${money(sum(o))} out</p><table><tr><th>Transfer</th><th>Investment ID</th><th>Member</th><th>Moved</th><th class="num">Amount</th><th>Date out</th><th>Due back</th><th></th></tr>${L.map(t=>`<tr><td class="mono">${esc(t.trfId)}</td><td class="mono">${esc(t.invId)}</td><td>${esc(t.name)}</td><td>${pn(t.fromPlan)} → ${pn(t.toPlan)}${t.reason?'<br><span class="note">'+esc(t.reason)+'</span>':''}</td><td class="num">${money(t.amount)}</td><td>${fd(t.outAt)}</td><td>${fd(t.dueBack)}${dueTag(t)}</td><td>${t.status==='out'?`<button class="btn s g" data-ret="${t.id}">Return to ${pn(t.fromPlan)}</button>`:'<span class="pill ok">Returned '+fd(t.returnedAt)+'</span>'}</td></tr>`).join('')}</table>`:'<p class="note">No transfers match.</p>'}
+['tf','tt','tp','ts','tq'].forEach(i=>{$(i).oninput=fTrk;$(i).onchange=fTrk});
+$('trk').onclick=async e=>{const r=e.target.closest('[data-ret]');if(!r)return;const t=S.trf.find(x=>x.id===r.dataset.ret);
+  if(!t||!confirm('Return '+money(t.amount)+' ('+t.invId+') to the '+PLANS[t.fromPlan].n+' wallet?'))return;
+  try{await updateDoc(doc(db,'transfers',t.id),{status:'returned',returnedAt:Date.now()})}catch(x){say('tm',x.message)}};
+const loadXlsx=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(new Error('Could not load the Excel library. Check your connection.'));document.head.appendChild(s)});
+$('tx').onclick=async()=>{const L=trfList();if(!L.length)return say('tm','Nothing to export for these filters.');
+  try{await loadXlsx();
+    const rows=L.map(t=>({'Transfer ID':t.trfId,'Investment ID':t.invId,'Ticket':t.ticketId||'','Member':t.name,'From plan':pn(t.fromPlan),'To plan':pn(t.toPlan),'Amount (USD)':t.amount,'Date out':fd(t.outAt),'Due back':fd(t.dueBack),'Returned on':t.returnedAt?fd(t.returnedAt):'','Status':t.status==='out'?'Out':'Returned','Reason':t.reason||''})),
+    wal=walletRows().map(r=>({'Plan wallet':r.n,'Home capital':r.home,'Sent out':r.o,'Received':r.i,'Held now':r.held})),wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Transfers');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(wal),'Plan wallets');
+    XLSX.writeFile(wb,'kingdom-trader-transfers-'+new Date().toISOString().slice(0,10)+'.xlsx');say('tm','Excel file downloaded ✓',1)}catch(x){say('tm',x.message)}};
+const opt=a=>a.map(k=>`<option value="${k}">${PLANS[k].n}</option>`).join('');
+$('mf').innerHTML=opt(PK);$('mt').innerHTML=opt(PK);$('mf').value='m3';$('mt').value='m1';$('tp').innerHTML='<option value="">All plans</option>'+opt(PK);
 
 /* ---------- PRODUCTS (with tiers) ---------- */
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -221,12 +295,12 @@ $('saveFx').onclick=async()=>{try{await setDoc(doc(db,'settings','exchangeRate')
 /* ---------- LOGIN AND LIVE DATA ---------- */
 $('go').onclick=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(x){say('lm','Wrong email or password.')}};
 $('out').onclick=()=>signOut(auth);
-const all=()=>{tabs();orders();lics();wal();plans();prods()};
+const all=()=>{tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods()};
 onAuthStateChanged(auth,u=>{S.subs.forEach(f=>f());S.subs=[];const ok=!!u&&u.email===ADMIN;$('login').hidden=ok;$('app').hidden=!ok;$('out').hidden=!u;
   if(u&&!ok){say('lm','This email is not the owner. Logged out.');signOut(auth);return}
   if(!ok)return;
   const w=(n,k)=>S.subs.push(onSnapshot(collection(db,n),s=>{S[k]=snap(s);all()},e=>console.error(n,e)));
-  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');
+  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');
   getDoc(doc(db,'settings','exchangeRate')).then(s=>{if(s.exists())$('fx').value=s.data().usdToUgx||''}).catch(()=>{});
   setInterval(()=>{$('clock').textContent=new Date().toLocaleString('en-GB',{timeZone:'Africa/Kampala'})+' EAT'},1000)});
 </script>
