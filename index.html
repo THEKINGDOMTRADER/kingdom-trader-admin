@@ -83,7 +83,10 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
   <h2>Control room</h2><p class="note" id="clock"></p>
   <div class="tabs" id="tabs"></div>
 
-  <section id="v-orders"><input id="q" placeholder="Search ticket ID, order ID or name"><div id="orders"></div></section>
+  <section id="v-orders"><div class="card"><div class="eyebrow">Backup and clear old orders</div><p class="note">Downloads an Excel file with the orders and their licenses first. Only then can you delete them. Wallet and investment records are never touched.</p>
+    <div class="g3"><div><label>Older than (days)</label><input id="bd" type="number" value="30" min="0"></div><div><label>Which orders</label><select id="bs"><option value="done">Completed only</option><option value="all">All statuses</option></select></div><div><label>&nbsp;</label><button class="btn" id="bk">Download backup</button></div></div>
+    <p class="note" id="bn"></p><button class="btn r" id="bdel" disabled>Delete the backed-up orders</button><div class="msg" id="bm"></div></div>
+  <input id="q" placeholder="Search ticket ID, order ID or name"><div id="orders"></div></section>
   <section id="v-licenses" hidden><div id="lics"></div></section>
   <section id="v-wallet" hidden><h3>Wallet requests waiting</h3><p class="note">Real deposits, real withdrawals and bot payments are automatic and never appear here. This list is for demo requests and anything stuck.</p><div id="wal"></div></section>
   <section id="v-plans" hidden>
@@ -288,30 +291,52 @@ $('madd').onclick=async()=>{const nm=$('mn').value.trim(),pk=$('mp').value,am=pa
     await b.commit();$('mn').value='';$('ma').value='';say('mmsg','Added ✓ '+nm+' · '+id,1)}catch(x){say('mmsg',x.message)}};
 $('mp').innerHTML=Object.keys(PLANS).map(k=>`<option value="${k}">${PLANS[k].n}</option>`).join('');
 
+/* ---------- ORDERS BACKUP AND CLEAR ---------- */
+let bkSet=null;
+const bkPick=()=>{const cut=Date.now()-(+$('bd').value||0)*D,all=$('bs').value==='all',R=S.req.filter(r=>(ms(r.createdAt)||0)<=cut&&(all||r.status==='Completed')),T=new Set(R.map(r=>r.ticketId).filter(Boolean));
+  return{R,Lc:S.lic.filter(l=>l.ticketId&&T.has(l.ticketId))}};
+const flat=o=>{const r={};Object.keys(o).sort().forEach(k=>{const v=o[k];r[k]=v&&v.toMillis?new Date(v.toMillis()).toISOString():(v&&typeof v==='object')?JSON.stringify(v):v});return r};
+function bkInfo(){const{R,Lc}=bkPick();$('bn').textContent=R.length+' order(s) and '+Lc.length+' license(s) match.'}
+['bd','bs'].forEach(i=>{$(i).oninput=()=>{bkSet=null;$('bdel').disabled=true;bkInfo()};$(i).onchange=$(i).oninput});
+$('bk').onclick=async()=>{const{R,Lc}=bkPick();if(!R.length)return say('bm','Nothing matches. Change the days or the status.');
+  try{await loadXlsx();const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R.map(r=>flat({...r}))),'Orders');
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(Lc.length?Lc.map(l=>flat({...l})):[{note:'No licenses'}]),'Licenses');
+    XLSX.writeFile(wb,'kingdom-trader-orders-backup-'+new Date().toISOString().slice(0,10)+'.xlsx');
+    bkSet={R:R.map(r=>r.id),L:Lc.map(l=>l.id)};$('bdel').disabled=false;
+    say('bm','Backup downloaded ✓ Open it and check it, then delete if you are happy. Tip: share the file to Google Drive from your phone.',1)}catch(x){say('bm',x.message)}};
+$('bdel').onclick=async()=>{if(!bkSet)return;
+  if(!confirm('Permanently delete '+bkSet.R.length+' order(s) and '+bkSet.L.length+' license(s)? Make sure the Excel backup opened correctly. This cannot be undone.'))return;
+  try{const refs=[...bkSet.R.map(i=>doc(db,'requests',i)),...bkSet.L.map(i=>doc(db,'licenses',i))];
+    for(let i=0;i<refs.length;i+=400){const b=writeBatch(db);refs.slice(i,i+400).forEach(r=>b.delete(r));await b.commit()}
+    say('bm','Deleted ✓ '+refs.length+' record(s). Your backup file is the only copy now.',1);bkSet=null;$('bdel').disabled=true}catch(x){say('bm',x.message)}};
+
 /* ---------- PRODUCTS (with tiers) ---------- */
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-function tierRow(t={}){const d=document.createElement('div');d.className='tier';d.innerHTML=`<div class="g3"><div><label>Tier name</label><input class="tn" value="${esc(t.name||'')}" placeholder="e.g. Lite"></div><div><label>Buy price ($)</label><input class="tb" type="number" value="${t.buyPrice||''}"></div><div><label>Rent per month ($)</label><input class="tr" type="number" value="${t.rentPrice||''}"></div></div>
+function tierRow(t={}){const d=document.createElement('div');d.className='tier';d.innerHTML=`<div class="g2"><div><label>Tier name</label><input class="tn" value="${esc(t.name||'')}" placeholder="e.g. Lite"></div><div><label>Rent per month ($)</label><input class="tr" type="number" value="${t.rentPrice||''}"></div></div>
   <div class="g2"><div><label>Rent for 14 days ($)</label><input class="t14" type="number" value="${t.rent14||''}" placeholder="blank = auto"></div><div><label>Rent for 1 year ($)</label><input class="ty" type="number" value="${t.rentYear||''}" placeholder="blank = auto"></div></div>
   <div class="g3"><div><label>MT5 accounts allowed</label><input class="ta" type="number" value="${t.mt5Accounts||''}"></div><div><label>Instruments allowed</label><input class="ti" type="number" value="${t.instruments||''}"></div><div><label>VPS included?</label><select class="tv"><option value="0">No</option><option value="1" ${t.vps?'selected':''}>Yes</option></select></div></div>
   <label>Picture for this tier (link or file name)</label><input class="tp" value="${esc(t.imageUrl||'')}" placeholder="e.g. lite.jpg or https://..."><label>Google Drive download link for this tier</label><input class="tl" value="${esc(t.link||'')}" placeholder="https://drive.google.com/..."><button class="btn s g rm" type="button">Remove tier</button>`;$('tiers').appendChild(d)}
+const auto14=m=>Math.round(m/30*14*1.05),autoYr=m=>Math.round(m/30*365*0.75);
+$('tiers').oninput=e=>{const t=e.target.closest('.tier');if(!t||!e.target.classList.contains('tr'))return;const m=+e.target.value;t.querySelector('.t14').placeholder=m>0?'blank = auto ($'+auto14(m)+')':'blank = auto';t.querySelector('.ty').placeholder=m>0?'blank = auto ($'+autoYr(m)+')':'blank = auto'};
 $('addTier').onclick=()=>tierRow();$('tiers').onclick=e=>{if(e.target.closest('.rm'))e.target.closest('.tier').remove()};
 ['Lite','Standard','Pro'].forEach(n=>tierRow({name:n}));
 $('saveProd').onclick=async()=>{const name=$('pn').value.trim(),pl=[...document.querySelectorAll('.plat:checked')].map(c=>c.value);
   if(!name||!pl.length||!$('pd').value.trim())return say('pm','Add a name, a description and at least one platform.');
-  const tr=[...document.querySelectorAll('.tier')].map(r=>({name:r.querySelector('.tn').value.trim(),buyPrice:+r.querySelector('.tb').value,rentPrice:+r.querySelector('.tr').value,rent14:+r.querySelector('.t14').value||0,rentYear:+r.querySelector('.ty').value||0,mt5Accounts:+r.querySelector('.ta').value,instruments:+r.querySelector('.ti').value,vps:r.querySelector('.tv').value==='1',imageUrl:r.querySelector('.tp').value.trim(),link:r.querySelector('.tl').value.trim()}));
+  const tr=[...document.querySelectorAll('.tier')].map(r=>({name:r.querySelector('.tn').value.trim(),rentPrice:+r.querySelector('.tr').value,rent14:+r.querySelector('.t14').value||0,rentYear:+r.querySelector('.ty').value||0,mt5Accounts:+r.querySelector('.ta').value,instruments:+r.querySelector('.ti').value,vps:r.querySelector('.tv').value==='1',imageUrl:r.querySelector('.tp').value.trim(),link:r.querySelector('.tl').value.trim()}));
   if(!tr.length)return say('pm','Add at least one tier.');
-  for(const t of tr)if(!t.name||!(t.buyPrice>0)||!(t.rentPrice>0)||!(t.mt5Accounts>0)||!t.link)return say('pm','Every tier needs a name, both prices, the number of MT5 accounts and a download link.');
+  for(const t of tr)if(!t.name||!(t.rentPrice>0)||!(t.mt5Accounts>0)||!t.link)return say('pm','Every tier needs a name, a monthly rent, the number of MT5 accounts and a download link.');
   const keys=tr.map(t=>slug(t.name));if(new Set(keys).size!==keys.length)return say('pm','Two tiers have the same name.');
-  const tiers=tr.map((t,i)=>({key:keys[i],name:t.name,buyPrice:t.buyPrice,rentPrice:t.rentPrice,rent14:t.rent14||0,rentYear:t.rentYear||0,mt5Accounts:t.mt5Accounts,instruments:t.instruments,vps:t.vps,imageUrl:t.imageUrl||''})),tl={};tr.forEach((t,i)=>tl[keys[i]]=t.link);
-  try{await setDoc(doc(db,'products',name),{pair:'',category:$('pc').value,imageUrl:$('pi').value.trim(),platforms:pl,active:$('pa').value==='1',description:$('pd').value.trim(),strengths:$('ps').value.trim(),winRate:$('pw2').value?+$('pw2').value:null,advantages:$('pv').value.trim(),tiers,buyPrice:Math.min(...tiers.map(t=>t.buyPrice)),rentPrice:Math.min(...tiers.map(t=>t.rentPrice)),downloadAvail:Object.fromEntries(pl.map(p=>[p,true])),updatedAt:serverTimestamp()});
+  const tiers=tr.map((t,i)=>({key:keys[i],name:t.name,rentPrice:t.rentPrice,rent14:t.rent14||0,rentYear:t.rentYear||0,mt5Accounts:t.mt5Accounts,instruments:t.instruments,vps:t.vps,imageUrl:t.imageUrl||''})),tl={};tr.forEach((t,i)=>tl[keys[i]]=t.link);
+  try{await setDoc(doc(db,'products',name),{pair:'',category:$('pc').value,imageUrl:$('pi').value.trim(),platforms:pl,active:$('pa').value==='1',description:$('pd').value.trim(),strengths:$('ps').value.trim(),winRate:$('pw2').value?+$('pw2').value:null,advantages:$('pv').value.trim(),tiers,rentPrice:Math.min(...tiers.map(t=>t.rentPrice)),downloadAvail:Object.fromEntries(pl.map(p=>[p,true])),updatedAt:serverTimestamp()});
     await setDoc(doc(db,'productFiles',name),{tierLinks:tl,driveLink:Object.values(tl)[0],downloadLinks:Object.fromEntries(pl.map(p=>[p,Object.values(tl)[0]])),updatedAt:serverTimestamp()});
     say('pm','Saved ✓ Live on the site now.',1)}catch(x){say('pm',x.message)}};
-function prods(){$('prods').innerHTML=S.prod.map(p=>`<div class="card row"><div><b>${esc(p.id)}</b> <span class="pill ${p.active!==false?'ok':'bad'}">${p.active!==false?'Visible':'Hidden'}</span><div class="note">${(p.tiers||[]).map(t=>esc(t.name)+' $'+t.buyPrice+' / $'+t.rentPrice+' mo').join(' · ')||'no tiers yet (old product)'}</div></div><div><button class="btn s g" data-edit="${esc(p.id)}">Edit</button><button class="btn s g" data-hide="${esc(p.id)}">${p.active!==false?'Hide':'Show'}</button></div></div>`).join('')}
+function prods(){$('prods').innerHTML=S.prod.map(p=>`<div class="card row"><div><b>${esc(p.id)}</b> <span class="pill ${p.active!==false?'ok':'bad'}">${p.active!==false?'Visible':'Hidden'}</span><div class="note">${(p.tiers||[]).map(t=>esc(t.name)+' · 14 days $'+(t.rent14>0?t.rent14:auto14(t.rentPrice))+' · month $'+t.rentPrice+' · year $'+(t.rentYear>0?t.rentYear:autoYr(t.rentPrice))).join('<br>')||'no tiers yet (old product)'}</div></div><div><button class="btn s g" data-edit="${esc(p.id)}">Edit</button><button class="btn s g" data-hide="${esc(p.id)}">${p.active!==false?'Hide':'Show'}</button></div></div>`).join('')}
 $('prods').onclick=async e=>{const ed=e.target.closest('[data-edit]'),hd=e.target.closest('[data-hide]');
   if(hd){const p=S.prod.find(x=>x.id===hd.dataset.hide);await updateDoc(doc(db,'products',p.id),{active:p.active===false})}
   if(ed){const p=S.prod.find(x=>x.id===ed.dataset.edit);let L={};try{const f=await getDoc(doc(db,'productFiles',p.id));if(f.exists())L=f.data().tierLinks||{}}catch(x){}
     $('pn').value=p.id;$('pc').value=p.category||'PC';$('pi').value=p.imageUrl||'';$('pa').value=p.active===false?'0':'1';$('pd').value=p.description||'';$('ps').value=p.strengths||'';$('pw2').value=p.winRate||'';$('pv').value=p.advantages||'';
-    document.querySelectorAll('.plat').forEach(c=>c.checked=(p.platforms||[]).includes(c.value));$('tiers').innerHTML='';(p.tiers||[{name:'Standard',buyPrice:p.buyPrice,rentPrice:p.rentPrice,mt5Accounts:6}]).forEach(t=>tierRow({...t,link:L[t.key]||''}));window.scrollTo({top:$('v-products').offsetTop,behavior:'smooth'})}};
+    document.querySelectorAll('.plat').forEach(c=>c.checked=(p.platforms||[]).includes(c.value));$('tiers').innerHTML='';(p.tiers||[{name:'Standard',rentPrice:p.rentPrice,mt5Accounts:6}]).forEach(t=>tierRow({...t,link:L[t.key]||''}));document.querySelectorAll('.tier .tr').forEach(i=>i.dispatchEvent(new Event('input',{bubbles:true})));window.scrollTo({top:$('v-products').offsetTop,behavior:'smooth'})}};
 
 /* ---------- SETTINGS ---------- */
 $('saveFx').onclick=async()=>{try{await setDoc(doc(db,'settings','exchangeRate'),{usdToUgx:+$('fx').value,updatedAt:serverTimestamp()});say('fm','Saved ✓',1)}catch(x){say('fm',x.message)}};
@@ -319,7 +344,7 @@ $('saveFx').onclick=async()=>{try{await setDoc(doc(db,'settings','exchangeRate')
 /* ---------- LOGIN AND LIVE DATA ---------- */
 $('go').onclick=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(x){say('lm','Wrong email or password.')}};
 $('out').onclick=()=>signOut(auth);
-const all=()=>{fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods()};
+const all=()=>{bkInfo();fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods()};
 onAuthStateChanged(auth,u=>{S.subs.forEach(f=>f());S.subs=[];const ok=!!u&&u.email===ADMIN;$('login').hidden=ok;$('app').hidden=!ok;$('out').hidden=!u;
   if(u&&!ok){say('lm','This email is not the owner. Logged out.');signOut(auth);return}
   if(!ok)return;
