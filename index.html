@@ -22,8 +22,8 @@ h2{font-size:24px;margin:22px 0 4px}h3{font-size:16px;margin:22px 0 8px}
 .note{color:var(--dim);font-size:13px}
 .tabs{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;position:sticky;top:64px;z-index:4;margin:0 -18px 14px;padding:10px 18px;background:rgba(8,8,9,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .tabs::-webkit-scrollbar{display:none}
-.tab[data-t=orders]{--c:#5AA9FF}.tab[data-t=licenses]{--c:#B28DFF}.tab[data-t=wallet]{--c:#F2B84B}.tab[data-t=plans]{--c:#3DD6C6}.tab[data-t=products]{--c:#FF8A5B}.tab[data-t=settings]{--c:#A0A3AB}.tab[data-t=invs]{--c:#E7C65B}.tab[data-t=trf]{--c:#FF6FA8}
-#v-orders{--c:#5AA9FF}#v-licenses{--c:#B28DFF}#v-wallet{--c:#F2B84B}#v-plans{--c:#3DD6C6}#v-products{--c:#FF8A5B}#v-settings{--c:#A0A3AB}#v-invs{--c:#E7C65B}#v-trf{--c:#FF6FA8}
+.tab[data-t=orders]{--c:#5AA9FF}.tab[data-t=licenses]{--c:#B28DFF}.tab[data-t=wallet]{--c:#F2B84B}.tab[data-t=plans]{--c:#3DD6C6}.tab[data-t=products]{--c:#FF8A5B}.tab[data-t=settings]{--c:#A0A3AB}.tab[data-t=invs]{--c:#E7C65B}.tab[data-t=trf]{--c:#FF6FA8}.tab[data-t=offers]{--c:#FF9F43}
+#v-orders{--c:#5AA9FF}#v-licenses{--c:#B28DFF}#v-wallet{--c:#F2B84B}#v-plans{--c:#3DD6C6}#v-products{--c:#FF8A5B}#v-settings{--c:#A0A3AB}#v-invs{--c:#E7C65B}#v-trf{--c:#FF6FA8}#v-offers{--c:#FF9F43}
 section .card{border-top:2px solid var(--c,var(--line))}
 section h3,section .eyebrow{color:var(--c,var(--gold))}
 .tab{flex:0 0 auto;display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:10px 16px;border-radius:999px;cursor:pointer;font:500 14px Inter;min-height:42px;white-space:nowrap}
@@ -111,6 +111,10 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
       <button class="btn" id="tx">Export to Excel</button><div class="msg" id="tm"></div></div>
     <div class="sx" id="trk"></div>
   </section>
+  <section id="v-offers" hidden><h3>Create an offer</h3><p class="note">An offer lowers the rent prices of the tiers you pick, live on the site, until you remove it. Removing it puts the original prices back exactly. Prices cannot be edited in Products while an offer is live on that product.</p>
+    <div class="card"><div class="g3"><div><label>Product</label><select id="op"></select></div><div><label>Discount %</label><input id="opc" type="number" value="20" min="1" max="90"></div><div><label>Offer title</label><input id="ot" placeholder="e.g. Launch week"></div></div>
+      <div id="otiers" class="note" style="margin:8px 0"></div><button class="btn" id="ogo">Put the offer live</button><div class="msg" id="om"></div></div>
+    <h3>Live offers</h3><div id="olist"></div></section>
   <section id="v-products" hidden>
     <div class="card"><div class="eyebrow">Add or update a product</div><p class="note">Using a name that already exists updates it.</p>
       <div class="g2"><div><label>Product name</label><input id="pn"></div></div>
@@ -123,7 +127,6 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
       <button class="btn" id="saveProd">Save product</button><div class="msg" id="pm"></div></div>
     <div id="prods"></div>
   </section>
-  <section id="v-settings" hidden><div class="card"><div class="eyebrow">Exchange rate</div><label>1 USD = ? UGX</label><input id="fx" type="number"><button class="btn" id="saveFx">Save rate</button><div class="msg" id="fm"></div></div></section>
 </div>
 
 <script type="module">
@@ -137,9 +140,9 @@ const money=n=>(n<0?'−':'')+'$'+(Math.round(Math.abs(n)*100)/100).toLocaleStri
 const H=3600000,D=86400000,EAT=3*H,snap=s=>s.docs.map(d=>({...d.data(),id:d.id}));
 const ms=t=>t&&t.toMillis?t.toMillis():(typeof t==='number'?t:0),fd=t=>t?new Date(t).toLocaleDateString('en-GB',{timeZone:'Africa/Kampala',day:'numeric',month:'short',year:'numeric'}):'—';
 const say=(id,t,ok)=>{const e=$(id);e.textContent=t;e.style.color=ok?'var(--buy)':'var(--sell)'};
-const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],ps:[],sel:new Set(),calc:null,subs:[]};
+const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],ps:[],off:[],sel:new Set(),calc:null,subs:[]};
 const PLANS={w2:{n:'2-week plan',d:14},m1:{n:'1-month plan',d:30},m3:{n:'3-month plan',d:90},m6:{n:'6-month plan',d:180}};
-const TABS=[['orders','Orders'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['settings','Settings']];
+const TABS=[['orders','Orders'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['offers','Offers']];
 function tabs(){const w=S.led.filter(walPend).length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={wallet:w,plans:p,trf:S.trf.filter(t=>t.status==='out'&&t.dueBack-Date.now()<=3*D).length};
   const tb=$('tabs'),prev=tb.scrollLeft;
   tb.innerHTML=TABS.map(([k,n])=>`<button class="tab ${cur===k?'on':''}" data-t="${k}">${n}${b[k]?`<b>${b[k]}</b>`:''}</button>`).join('');
@@ -311,6 +314,27 @@ $('bdel').onclick=async()=>{if(!bkSet)return;
     for(let i=0;i<refs.length;i+=400){const b=writeBatch(db);refs.slice(i,i+400).forEach(r=>b.delete(r));await b.commit()}
     say('bm','Deleted ✓ '+refs.length+' record(s). Your backup file is the only copy now.',1);bkSet=null;$('bdel').disabled=true}catch(x){say('bm',x.message)}};
 
+/* ---------- OFFERS ---------- */
+const rv=t=>{const m=+t.rentPrice||0;return{m,d:+t.rent14>0?+t.rent14:auto14(m),y:+t.rentYear>0?+t.rentYear:autoYr(m)}};
+let otSig='';
+function fOT(){const p=S.prod.find(x=>x.id===$('op').value),T=(p&&p.tiers)||[],sig=(p?p.id:'')+JSON.stringify(T.map(t=>[t.key,t.rentPrice]));if(sig===otSig)return;otSig=sig;
+  $('otiers').innerHTML=T.length?'Tiers in the offer: '+T.map(t=>`<label style="display:inline-flex;gap:6px;margin:4px 12px 4px 0"><input type="checkbox" class="otc" value="${esc(t.key)}" checked style="width:auto;min-height:0">${esc(t.name)} · $${rv(t).m}/mo</label>`).join(''):'This product has no tiers saved yet. Open it in Products and save it once.'}
+function fOff(){const sel=$('op'),cur=sel.value,list=S.prod.map(p=>`<option>${esc(p.id)}</option>`).join('');if(sel.dataset.l!==list){sel.innerHTML=list;sel.dataset.l=list;if(cur)sel.value=cur}fOT();
+  $('olist').innerHTML=S.off.length?[...S.off].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map(o=>`<div class="card row"><div><b>${esc(o.title)}</b> <span class="pill ok">${o.pct}% off</span><div class="note">${esc(o.product)} · ${(o.tiers||[]).map(t=>esc(t.name)+' $'+t.orig.m+' → $'+t.now.m).join(' · ')}</div></div><button class="btn s g" data-orm="${o.id}">Remove offer</button></div>`).join(''):'<p class="note">No live offers.</p>'}
+$('op').onchange=fOT;
+$('ogo').onclick=async()=>{const name=$('op').value,pct=+$('opc').value,title=$('ot').value.trim()||'Special offer',p=S.prod.find(x=>x.id===name),keys=[...document.querySelectorAll('.otc:checked')].map(c=>c.value);
+  if(!p||!keys.length)return say('om','Pick a product and at least one tier.');
+  if(!(pct>=1&&pct<=90))return say('om','The discount must be between 1 and 90%.');
+  if(S.off.some(o=>o.product===name))return say('om','This product already has a live offer. Remove it first.');
+  const f=1-pct/100,tiers=[],nt=(p.tiers||[]).map(t=>{if(!keys.includes(t.key))return t;const o=rv(t),n={m:Math.round(o.m*f*100)/100,d:Math.round(o.d*f),y:Math.round(o.y*f)};
+    tiers.push({key:t.key,name:t.name,orig:o,raw:{rentPrice:t.rentPrice||0,rent14:t.rent14||0,rentYear:t.rentYear||0},now:n});return{...t,rentPrice:n.m,rent14:n.d,rentYear:n.y}});
+  try{const b=writeBatch(db);b.update(doc(db,'products',name),{tiers:nt,rentPrice:Math.min(...nt.map(t=>t.rentPrice))});b.set(doc(collection(db,'offers')),{title,product:name,pct,tiers,active:true,createdAt:Date.now()});await b.commit();
+    say('om','Offer is live ✓ Before announcing it, rent one cheap tier with a small wallet payment and check the amount charged matches.',1)}catch(x){say('om',x.message)}};
+$('olist').onclick=async e=>{const b=e.target.closest('[data-orm]');if(!b)return;const o=S.off.find(x=>x.id===b.dataset.orm);if(!o||!confirm('Remove this offer and restore the original prices?'))return;
+  try{const p=S.prod.find(x=>x.id===o.product),bt=writeBatch(db);
+    if(p){const nt=(p.tiers||[]).map(t=>{const m=(o.tiers||[]).find(x=>x.key===t.key);return m?{...t,rentPrice:m.raw.rentPrice,rent14:m.raw.rent14,rentYear:m.raw.rentYear}:t});bt.update(doc(db,'products',o.product),{tiers:nt,rentPrice:Math.min(...nt.map(t=>t.rentPrice))})}
+    bt.delete(doc(db,'offers',o.id));await bt.commit()}catch(x){alert(x.message)}};
+
 /* ---------- PRODUCTS (with tiers) ---------- */
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function tierRow(t={}){const d=document.createElement('div');d.className='tier';d.innerHTML=`<div class="g2"><div><label>Tier name</label><input class="tn" value="${esc(t.name||'')}" placeholder="e.g. Lite"></div><div><label>Rent per month ($)</label><input class="tr" type="number" value="${t.rentPrice||''}"></div></div>
@@ -322,6 +346,7 @@ $('tiers').oninput=e=>{const t=e.target.closest('.tier');if(!t||!e.target.classL
 $('addTier').onclick=()=>tierRow();$('tiers').onclick=e=>{if(e.target.closest('.rm'))e.target.closest('.tier').remove()};
 ['Lite','Standard','Pro'].forEach(n=>tierRow({name:n}));
 $('saveProd').onclick=async()=>{const name=$('pn').value.trim(),pl=[...document.querySelectorAll('.plat:checked')].map(c=>c.value);
+  if(S.off.some(o=>o.product===name))return say('pm','This product has a live offer. Remove the offer first, then change prices.');
   if(!name||!pl.length||!$('pd').value.trim())return say('pm','Add a name, a description and at least one platform.');
   const tr=[...document.querySelectorAll('.tier')].map(r=>({name:r.querySelector('.tn').value.trim(),rentPrice:+r.querySelector('.tr').value,rent14:+r.querySelector('.t14').value||0,rentYear:+r.querySelector('.ty').value||0,mt5Accounts:+r.querySelector('.ta').value,instruments:+r.querySelector('.ti').value,vps:r.querySelector('.tv').value==='1',imageUrl:r.querySelector('.tp').value.trim(),link:r.querySelector('.tl').value.trim()}));
   if(!tr.length)return say('pm','Add at least one tier.');
@@ -339,18 +364,16 @@ $('prods').onclick=async e=>{const ed=e.target.closest('[data-edit]'),hd=e.targe
     document.querySelectorAll('.plat').forEach(c=>c.checked=(p.platforms||[]).includes(c.value));$('tiers').innerHTML='';(p.tiers||[{name:'Standard',rentPrice:p.rentPrice,mt5Accounts:6}]).forEach(t=>tierRow({...t,link:L[t.key]||''}));document.querySelectorAll('.tier .tr').forEach(i=>i.dispatchEvent(new Event('input',{bubbles:true})));window.scrollTo({top:$('v-products').offsetTop,behavior:'smooth'})}};
 
 /* ---------- SETTINGS ---------- */
-$('saveFx').onclick=async()=>{try{await setDoc(doc(db,'settings','exchangeRate'),{usdToUgx:+$('fx').value,updatedAt:serverTimestamp()});say('fm','Saved ✓',1)}catch(x){say('fm',x.message)}};
 
 /* ---------- LOGIN AND LIVE DATA ---------- */
 $('go').onclick=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(x){say('lm','Wrong email or password.')}};
 $('out').onclick=()=>signOut(auth);
-const all=()=>{bkInfo();fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods()};
+const all=()=>{fOff();bkInfo();fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods()};
 onAuthStateChanged(auth,u=>{S.subs.forEach(f=>f());S.subs=[];const ok=!!u&&u.email===ADMIN;$('login').hidden=ok;$('app').hidden=!ok;$('out').hidden=!u;
   if(u&&!ok){say('lm','This email is not the owner. Logged out.');signOut(auth);return}
   if(!ok)return;
   const w=(n,k)=>S.subs.push(onSnapshot(collection(db,n),s=>{S[k]=snap(s);all()},e=>console.error(n,e)));
-  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');w('planSettings','ps');onSnapshot(collection(db,'planSettings'),s=>{const have=new Set(s.docs.map(d=>d.id));Object.keys(DEF).forEach(k=>{if(!have.has(k))setDoc(doc(db,'planSettings',k),{target:DEF[k],updatedAt:Date.now()}).catch(()=>{})})},()=>{});
-  getDoc(doc(db,'settings','exchangeRate')).then(s=>{if(s.exists())$('fx').value=s.data().usdToUgx||''}).catch(()=>{});
+  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');w('planSettings','ps');w('offers','off');onSnapshot(collection(db,'planSettings'),s=>{const have=new Set(s.docs.map(d=>d.id));Object.keys(DEF).forEach(k=>{if(!have.has(k))setDoc(doc(db,'planSettings',k),{target:DEF[k],updatedAt:Date.now()}).catch(()=>{})})},()=>{});
   setInterval(()=>{$('clock').textContent=new Date().toLocaleString('en-GB',{timeZone:'Africa/Kampala'})+' EAT'},1000)});
 </script>
 </body>
