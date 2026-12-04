@@ -114,8 +114,15 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
   </section>
   <section id="v-offers" hidden><h3>Create an offer</h3><p class="note">An offer lowers the rent prices of the tiers you pick, live on the site, until you remove it. Removing it puts the original prices back exactly. Prices cannot be edited in Products while an offer is live on that product.</p>
     <div class="card"><div class="g3"><div><label>Product</label><select id="op"></select></div><div><label>Discount %</label><input id="opc" type="number" value="20" min="1" max="90"></div><div><label>Offer title</label><input id="ot" placeholder="e.g. Launch week"></div></div>
+      <div style="margin:8px 0"><label>Ends (optional)</label><input id="oe" type="datetime-local"><p class="note">Prices go back automatically the next time you open this admin site after the end time. Remove the offer yourself if you need it exact.</p></div>
       <div id="otiers" class="note" style="margin:8px 0"></div><button class="btn" id="ogo">Put the offer live</button><div class="msg" id="om"></div></div>
-    <h3>Live offers</h3><div id="olist"></div></section>
+    <h3>Live offers</h3><div id="olist"></div>
+    <h3>Announcement popup</h3><p class="note">A popup on the main site, shown once to each visitor (again after 12 hours) while it is switched on and the end time has not passed.</p>
+    <div class="card"><label style="display:flex;gap:8px;align-items:center"><input id="popEn" type="checkbox" style="width:auto;min-height:0"> Show the popup</label>
+      <div class="g3"><div><label>Title</label><input id="popT" placeholder="Black Friday"></div><div><label>Headline</label><input id="popH" placeholder="Up to 80% off"></div><div><label>Extra line (optional)</label><input id="popX" placeholder="+1 free month"></div></div>
+      <div class="g2"><div><label>Sale ends (shows a countdown)</label><input id="popEnd" type="datetime-local"></div><div><label>Button text</label><input id="popB" placeholder="Explore offers"></div></div>
+      <button class="btn" id="popSave">Save popup</button><div class="msg" id="popMsg"></div></div>
+  </section>
   <section id="v-products" hidden>
     <div class="card"><div class="eyebrow">Add or update a product</div><p class="note">Using a name that already exists updates it.</p>
       <div class="g2"><div><label>Product name</label><input id="pn"></div></div>
@@ -141,7 +148,7 @@ const money=n=>(n<0?'−':'')+'$'+(Math.round(Math.abs(n)*100)/100).toLocaleStri
 const H=3600000,D=86400000,EAT=3*H,snap=s=>s.docs.map(d=>({...d.data(),id:d.id}));
 const ms=t=>t&&t.toMillis?t.toMillis():(typeof t==='number'?t:0),fd=t=>t?new Date(t).toLocaleDateString('en-GB',{timeZone:'Africa/Kampala',day:'numeric',month:'short',year:'numeric'}):'—';
 const say=(id,t,ok)=>{const e=$(id);e.textContent=t;e.style.color=ok?'var(--buy)':'var(--sell)'};
-const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],ps:[],off:[],sel:new Set(),calc:null,subs:[]};
+const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],ps:[],off:[],sc:[],sel:new Set(),calc:null,subs:[]};
 const PLANS={w2:{n:'2-week plan',d:14},m1:{n:'1-month plan',d:30},m3:{n:'3-month plan',d:90},m6:{n:'6-month plan',d:180}};
 const TABS=[['orders','Orders'],['enr','Enrollments'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['offers','Offers']];
 function tabs(){const w=S.led.filter(walPend).length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={wallet:w,plans:p,trf:S.trf.filter(t=>t.status==='out'&&t.dueBack-Date.now()<=3*D).length};
@@ -204,21 +211,22 @@ const realCon=()=>S.con.filter(x=>cm(x)==='real');
 function cohorts(){const m={};realCon().forEach(x=>{if(!x.plan||!x.winStart)return;const id=x.plan+'-'+x.winStart+(x.open?'o':'');(m[id]=m[id]||dates(x.plan,x.winStart,x.open)).c.push(x)});return Object.values(m)}
 const act=c=>c.c.filter(x=>x.status==='active'),sum=l=>l.reduce((a,m)=>a+m.amount,0);
 function stat(c){const n=Date.now();if(!act(c).length&&c.c.some(x=>x.status==='settled'||x.status==='closed'))return'Settled';return n<c.startAt?'Starting':n<c.mat?'Running':'Matured'}
-function calc(l,fin){const st=sum(l),pr=Math.max(0,fin-st),tp=l.reduce((a,m)=>a+m.amount*m.t,0),f=st>0?Math.min(1,fin/st):0,g=tp>0?Math.min(1,pr/tp):0;let paid=0;
+function calc(l,fin,basis){if(basis==='target'){let pd=0;const rows=l.map(m=>{const pay=Math.round(m.amount*(1+m.t)*100)/100;pd+=pay;return{id:m.id,inv:m.invId||'',name:m.name||m.email,amount:m.amount,pay,out:'ok'}});return{rows,st:sum(l),owed:Math.round(pd*100)/100,fee:0,gap:Math.round((fin-pd)*100)/100}}
+  const st=sum(l),pr=Math.max(0,fin-st),tp=l.reduce((a,m)=>a+m.amount*m.t,0),f=st>0?Math.min(1,fin/st):0,g=tp>0?Math.min(1,pr/tp):0;let paid=0;
   const rows=l.map(m=>{const pay=Math.round((m.amount*f+m.amount*m.t*g)*100)/100;paid+=pay;const need=m.amount*(1+m.t);return{id:m.id,inv:m.invId||'',name:m.name||m.email,amount:m.amount,pay,out:pay>=need-.005?'ok':(pay>=m.amount-.005?'mid':'bad')}});
-  return{rows,st,fee:Math.max(0,Math.round((fin-paid)*100)/100)}}
+  return{rows,st,owed:Math.round(l.reduce((x,m)=>x+m.amount*(1+m.t),0)*100)/100,fee:Math.max(0,Math.round((fin-paid)*100)/100),gap:Math.round((fin-paid)*100)/100}}
 function plans(){
   const pe=realCon().filter(c=>c.status==='pending');
   $('pend').innerHTML=pe.length?`<div class="sx"><table><tr><th>Member</th><th>Plan</th><th class="num">Amount</th><th>Paid by</th><th></th></tr>${pe.map(x=>`<tr><td>${esc(x.name||x.email)}</td><td>${PLANS[x.plan]?PLANS[x.plan].n:esc(x.plan)}<br><span class="note">group ${fd(x.winStart)}</span></td><td class="num">${money(x.amount)}</td><td>${esc(x.method||'')}</td><td><button class="btn s" data-cok="${x.id}">Confirm</button><button class="btn s g" data-cno="${x.id}">Reject</button></td></tr>`).join('')}</table></div>`:'<p class="note">Nothing waiting.</p>';
   const cs=cohorts().sort((a,b)=>b.ws-a.ws);
   $('coh').innerHTML=cs.length?`<table><tr><th>Plan</th><th>Joined</th><th>Matures</th><th class="num">Members</th><th class="num">Total</th><th>Status</th><th></th></tr>${cs.map(c=>{const s=stat(c);return`<tr><td>${PLANS[c.plan].n}</td><td>${fd(c.ws)}</td><td>${fd(c.mat)}</td><td class="num">${act(c).length}</td><td class="num">${money(sum(act(c)))}</td><td><span class="pill ${s==='Matured'?'bad':s==='Settled'?'ok':'mid'}">${s}</span></td><td>${act(c).length?`<button class="btn s g" data-calc="${c.id}">Settle</button>`:''}</td></tr>`}).join('')}</table>`:'<p class="note">No groups yet.</p>';
   const c=S.calc&&cohorts().find(x=>x.id===S.calc);
-  if(c&&act(c).length){const keep=$('fin')?$('fin').value:'';$('calc').innerHTML=`<b>${PLANS[c.plan].n} · group ${fd(c.ws)}</b> <span class="note">(${stat(c)}${stat(c)==='Matured'?'':' · matures '+fd(c.mat)})</span><label>Total amount you hold after trading (USD)</label><input id="fin" type="number" step="0.01" value="${esc(keep)}"><div id="cout"></div>`;$('fin').oninput=cout;cout()}
+  if(c&&act(c).length){const keep=$('fin')?$('fin').value:'';$('calc').innerHTML=`<b>${PLANS[c.plan].n} · group ${fd(c.ws)}</b> <span class="note">(${stat(c)}${stat(c)==='Matured'?'':' · matures '+fd(c.mat)})</span><label>Total amount you hold after trading (USD)</label><input id="fin" type="number" step="0.01" value="${esc(keep)}"><label>Payout basis</label><select id="basis"><option value="target"${(S.basis||'target')==='target'?' selected':''}>Each member gets their own plan target</option><option value="pool"${S.basis==='pool'?' selected':''}>Share what the group actually holds</option></select><div id="cout"></div>`;$('fin').oninput=cout;$('basis').onchange=()=>{S.basis=$('basis').value;cout()};cout()}
   const w=S.wd.filter(x=>x.status==='requested');
   $('wds').innerHTML=w.length?w.map(x=>`<div class="card row"><span>${esc(x.name||x.email||'')} · ${money(x.amount)}</span><button class="btn s" data-rel="${x.id}">Mark as released</button></div>`).join(''):'<p class="note">None waiting.</p>'}
 function cout(){const c=cohorts().find(x=>x.id===S.calc),f=parseFloat($('fin').value);if(!c)return;if(!(f>=0)){$('cout').innerHTML='';return}
-  const r=calc(act(c),f),held=act(c).filter(m=>outOf(m.id)).length,can=stat(c)==='Matured'&&!held;
-  $('cout').innerHTML=`<div class="sx"><table><tr><th>Member</th><th class="num">Put in</th><th class="num">Payout</th></tr>${r.rows.map(x=>`<tr><td>${esc(x.name)}${x.inv?'<br><span class="note mono">'+esc(x.inv)+'</span>':''}</td><td class="num">${money(x.amount)}</td><td class="num"><span class="pill ${x.out}">${money(x.pay)}</span></td></tr>`).join('')}</table></div><p class="note">Total put in ${money(r.st)} · our fee above targets ${money(r.fee)}</p><button class="btn" id="settle" ${can?'':'disabled'}>Record settlement and pay members' wallets</button>${can?'':'<p class="note">'+(held?held+' investment(s) in this group still have money out on transfer. Return it first (Transfers tab).':'Available once the group has matured.')+'</p>'}`}
+  const r=calc(act(c),f,S.basis||'target'),held=act(c).filter(m=>outOf(m.id)).length,can=stat(c)==='Matured'&&!held;
+  $('cout').innerHTML=`<div class="sx"><table><tr><th>Member</th><th class="num">Put in</th><th class="num">Payout</th></tr>${r.rows.map(x=>`<tr><td>${esc(x.name)}${x.inv?'<br><span class="note mono">'+esc(x.inv)+'</span>':''}</td><td class="num">${money(x.amount)}</td><td class="num"><span class="pill ${x.out}">${money(x.pay)}</span></td></tr>`).join('')}</table></div>${(S.basis||'target')==='target'?`<p class="note">Total put in ${money(r.st)} · owed to members ${money(r.owed)} · you hold ${money(f)} → ${r.gap>=0?'surplus '+money(r.gap):'<b style="color:#ff6b6b">SHORTFALL '+money(-r.gap)+'</b>'}</p>`:`<p class="note">Total put in ${money(r.st)} · our fee above targets ${money(r.fee)}</p>`}<button class="btn" id="settle" ${can?'':'disabled'}>Record settlement and pay members' wallets</button>${can?'':'<p class="note">'+(held?held+' investment(s) in this group still have money out on transfer. Return it first (Transfers tab).':'Available once the group has matured.')+'</p>'}`}
 document.addEventListener('click',async e=>{const t=e.target;let q;
   if((q=t.closest('[data-calc]'))){S.calc=q.dataset.calc;plans();$('calc').scrollIntoView({behavior:'smooth'});return}
   if((q=t.closest('[data-cok]'))){const x=S.con.find(z=>z.id===q.dataset.cok),b=writeBatch(db);
@@ -227,9 +235,8 @@ document.addEventListener('click',async e=>{const t=e.target;let q;
     b.update(doc(db,'contributions',x.id),upd);await b.commit();return}
   if((q=t.closest('[data-cno]'))){if(!confirm('Reject and remove this contribution?'))return;const b=writeBatch(db);b.delete(doc(db,'contributions',q.dataset.cno));S.led.filter(l=>l.refId===q.dataset.cno&&l.status==='pending').forEach(l=>b.update(doc(db,'ledger',l.id),{status:'rejected',completedAt:Date.now()}));await b.commit();return}
   if((q=t.closest('[data-rel]'))){await updateDoc(doc(db,'withdrawals',q.dataset.rel),{status:'released',releasedAt:Date.now()});return}
-  if(t.closest('#settle')){const c=cohorts().find(x=>x.id===S.calc),f=parseFloat($('fin').value);if(!c||!(f>=0))return;if(act(c).some(m=>outOf(m.id)))return alert('Some money from this group is still out on transfer. Return it first.');if(!confirm('Pay out this group now? This cannot be undone.'))return;
-    const r=calc(act(c),f),by={};act(c).forEach(a=>by[a.id]=a);const b=writeBatch(db);
-    r.rows.forEach(x=>{const m=by[x.id];b.update(doc(db,'contributions',x.id),{status:'closed',payout:x.pay,out:x.out,settlement:{final:f,fee:r.fee,at:Date.now()}});
+  if(t.closest('#settle')){const c=cohorts().find(x=>x.id===S.calc),f=parseFloat($('fin').value);if(!c||!(f>=0))return;if(act(c).some(m=>outOf(m.id)))return alert('Some money from this group is still out on transfer. Return it first.');const bs=S.basis||'target',r=calc(act(c),f,bs),by={};if(!confirm('Pay out this group now? This cannot be undone.'+(bs==='target'&&r.gap<0?'\n\nYou hold '+money(f)+' but owe '+money(r.owed)+'. Shortfall: '+money(-r.gap)+'.':'')))return;act(c).forEach(a=>by[a.id]=a);const b=writeBatch(db);
+    r.rows.forEach(x=>{const m=by[x.id];b.update(doc(db,'contributions',x.id),{status:'closed',payout:x.pay,out:x.out,settlement:{final:f,fee:r.fee,gap:r.gap,owed:r.owed,basis:bs,at:Date.now()}});
       if(m.uid&&String(m.uid).indexOf('manual:')!==0&&x.pay>0)b.set(doc(collection(db,'ledger')),{uid:m.uid,name:m.name||'',email:m.email||'',type:'plan_payout',mode:cm(m),amount:x.pay,status:'completed',refKind:'contribution',refId:x.id,service:'Investments',method:'Plan payout',note:PLANS[c.plan].n,createdBy:'admin',createdAt:Date.now(),completedAt:Date.now()})});
     await b.commit();S.calc=null;$('calc').innerHTML='<p class="note">Settled ✓ Members were paid into their wallets.</p>'}});
 
@@ -242,7 +249,7 @@ async function takeIds(b,n,kind){const r=doc(db,'settings','counters'),s=await g
 /* investments list */
 const invPool=()=>realCon().filter(x=>x.plan&&x.status!=='pending'&&x.status!=='rejected');
 function fInv(){const q=($('iq').value||'').trim().toLowerCase(),A=invPool(),miss=A.filter(x=>!x.invId).length,
-  L=A.filter(x=>!q||[x.invId,x.name,x.email,x.ticketId,x.id].join(' ').toLowerCase().includes(q))&&(!$('is').value||x.status===$('is').value).sort((a,b)=>joined(b)-joined(a)).slice(0,300);
+  L=A.filter(x=>(!q||[x.invId,x.name,x.email,x.ticketId,x.id].join(' ').toLowerCase().includes(q))&&(!$('is').value||x.status===$('is').value)).sort((a,b)=>joined(b)-joined(a)).slice(0,300);
   $('invs').innerHTML=(miss?`<div class="card row"><span class="note">${miss} older investment(s) have no ID yet.</span><button class="btn s" id="asg">Give them IDs</button><span class="note" id="asm"></span></div>`:'')+
   (L.length?`<div class="sx"><table><tr><th>Investment ID</th><th>Member</th><th>Plan</th><th class="num">Amount</th><th>Joined</th><th>Matures</th><th>Status</th><th>Money is</th></tr>${L.map(x=>{const o=outOf(x.id);return`<tr><td class="mono">${esc(x.invId||'—')}</td><td>${esc(x.name||x.email||'')}</td><td>${pn(x.plan)}</td><td class="num">${money(x.amount)}</td><td>${fd(joined(x))}</td><td>${fd(matOf(x))}</td><td><span class="pill ${x.status==='active'?'ok':'mid'}">${esc(x.status)}</span></td><td>${o?'<span class="pill mid">Out → '+pn(o.toPlan)+'</span>':'At home'}</td></tr>`}).join('')}</table></div>`:'<p class="note">No investments found.</p>')}
 $('iq').oninput=fInv;$('is').onchange=fInv;
@@ -333,21 +340,34 @@ const rv=t=>{const m=+t.rentPrice||0;return{m,d:+t.rent14>0?+t.rent14:auto14(m),
 let otSig='';
 function fOT(){const p=S.prod.find(x=>x.id===$('op').value),T=(p&&p.tiers)||[],sig=(p?p.id:'')+JSON.stringify(T.map(t=>[t.key,t.rentPrice]));if(sig===otSig)return;otSig=sig;
   $('otiers').innerHTML=T.length?'Tiers in the offer: '+T.map(t=>`<label style="display:inline-flex;gap:6px;margin:4px 12px 4px 0"><input type="checkbox" class="otc" value="${esc(t.key)}" checked style="width:auto;min-height:0">${esc(t.name)} · $${rv(t).m}/mo</label>`).join(''):'This product has no tiers saved yet. Open it in Products and save it once.'}
-function fOff(){const sel=$('op'),cur=sel.value,list=S.prod.map(p=>`<option>${esc(p.id)}</option>`).join('');if(sel.dataset.l!==list){sel.innerHTML=list;sel.dataset.l=list;if(cur)sel.value=cur}fOT();
-  $('olist').innerHTML=S.off.length?[...S.off].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map(o=>`<div class="card row"><div><b>${esc(o.title)}</b> <span class="pill ok">${o.pct}% off</span><div class="note">${esc(o.product)} · ${(o.tiers||[]).map(t=>esc(t.name)+' $'+t.orig.m+' → $'+t.now.m).join(' · ')}</div></div><button class="btn s g" data-orm="${o.id}">Remove offer</button></div>`).join(''):'<p class="note">No live offers.</p>'}
+function fOff(){autoExpire();fPop();const sel=$('op'),cur=sel.value,list=S.prod.map(p=>`<option>${esc(p.id)}</option>`).join('');if(sel.dataset.l!==list){sel.innerHTML=list;sel.dataset.l=list;if(cur)sel.value=cur}fOT();
+  $('olist').innerHTML=S.off.length?[...S.off].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map(o=>`<div class="card row"><div><b>${esc(o.title)}</b> <span class="pill ok">${o.pct}% off</span>${o.endsAt?' <span class="pill '+(o.endsAt<Date.now()?'bad':'mid')+'">'+(o.endsAt<Date.now()?'ended · restoring':'ends '+fd(o.endsAt))+'</span>':''}<div class="note">${esc(o.product)} · ${(o.tiers||[]).map(t=>esc(t.name)+' $'+t.orig.m+' → $'+t.now.m).join(' · ')}</div></div><button class="btn s g" data-orm="${o.id}">Remove offer</button></div>`).join(''):'<p class="note">No live offers.</p>'}
 $('op').onchange=fOT;
 $('ogo').onclick=async()=>{const name=$('op').value,pct=+$('opc').value,title=$('ot').value.trim()||'Special offer',p=S.prod.find(x=>x.id===name),keys=[...document.querySelectorAll('.otc:checked')].map(c=>c.value);
   if(!p||!keys.length)return say('om','Pick a product and at least one tier.');
   if(!(pct>=1&&pct<=90))return say('om','The discount must be between 1 and 90%.');
   if(S.off.some(o=>o.product===name))return say('om','This product already has a live offer. Remove it first.');
+  const endsAt=$('oe').value?new Date($('oe').value).getTime():null;if(endsAt&&endsAt<=Date.now())return say('om','The end time is already in the past.');
   const f=1-pct/100,tiers=[],nt=(p.tiers||[]).map(t=>{if(!keys.includes(t.key))return t;const o=rv(t),n={m:Math.round(o.m*f*100)/100,d:Math.round(o.d*f),y:Math.round(o.y*f)};
     tiers.push({key:t.key,name:t.name,orig:o,raw:{rentPrice:t.rentPrice||0,rent14:t.rent14||0,rentYear:t.rentYear||0},now:n});return{...t,rentPrice:n.m,rent14:n.d,rentYear:n.y}});
-  try{const b=writeBatch(db);b.update(doc(db,'products',name),{tiers:nt,rentPrice:Math.min(...nt.map(t=>t.rentPrice))});b.set(doc(collection(db,'offers')),{title,product:name,pct,tiers,active:true,createdAt:Date.now()});await b.commit();
+  try{const b=writeBatch(db);b.update(doc(db,'products',name),{tiers:nt,rentPrice:Math.min(...nt.map(t=>t.rentPrice))});b.set(doc(collection(db,'offers')),{title,product:name,pct,tiers,endsAt,active:true,createdAt:Date.now()});await b.commit();
     say('om','Offer is live ✓ Before announcing it, rent one cheap tier with a small wallet payment and check the amount charged matches.',1)}catch(x){say('om',x.message)}};
+async function restoreOffer(o){const p=S.prod.find(x=>x.id===o.product),bt=writeBatch(db);
+  if(p){const nt=(p.tiers||[]).map(t=>{const m=(o.tiers||[]).find(x=>x.key===t.key);return m?{...t,rentPrice:m.raw.rentPrice,rent14:m.raw.rent14,rentYear:m.raw.rentYear}:t});bt.update(doc(db,'products',o.product),{tiers:nt,rentPrice:Math.min(...nt.map(t=>t.rentPrice))})}
+  bt.delete(doc(db,'offers',o.id));await bt.commit()}
+const expiring=new Set();
+function autoExpire(){if(!S.prod.length)return;S.off.filter(o=>o.endsAt&&o.endsAt<Date.now()&&!expiring.has(o.id)).forEach(async o=>{expiring.add(o.id);try{await restoreOffer(o)}catch(x){console.error(x);expiring.delete(o.id)}})}
 $('olist').onclick=async e=>{const b=e.target.closest('[data-orm]');if(!b)return;const o=S.off.find(x=>x.id===b.dataset.orm);if(!o||!confirm('Remove this offer and restore the original prices?'))return;
-  try{const p=S.prod.find(x=>x.id===o.product),bt=writeBatch(db);
-    if(p){const nt=(p.tiers||[]).map(t=>{const m=(o.tiers||[]).find(x=>x.key===t.key);return m?{...t,rentPrice:m.raw.rentPrice,rent14:m.raw.rent14,rentYear:m.raw.rentYear}:t});bt.update(doc(db,'products',o.product),{tiers:nt,rentPrice:Math.min(...nt.map(t=>t.rentPrice))})}
-    bt.delete(doc(db,'offers',o.id));await bt.commit()}catch(x){alert(x.message)}};
+  try{await restoreOffer(o)}catch(x){alert(x.message)}};
+
+/* ---------- ANNOUNCEMENT POPUP ---------- */
+let popDone=false;
+function fPop(){if(popDone)return;const d=S.sc.find(x=>x.id==='offerPopup');if(!d)return;popDone=true;$('popEn').checked=!!d.enabled;$('popT').value=d.title||'';$('popH').value=d.headline||'';$('popX').value=d.extra||'';$('popB').value=d.button||'';
+  if(d.endsAt)$('popEnd').value=new Date(d.endsAt-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)}
+$('popSave').onclick=async()=>{const end=$('popEnd').value?new Date($('popEnd').value).getTime():null,t=$('popT').value.trim(),h=$('popH').value.trim();
+  if($('popEn').checked&&!t&&!h)return say('popMsg','Add a title or a headline first.');
+  if(end&&end<=Date.now())return say('popMsg','The end time is already in the past.');
+  try{await setDoc(doc(db,'siteContent','offerPopup'),{enabled:$('popEn').checked,title:t,headline:h,extra:$('popX').value.trim(),button:$('popB').value.trim()||'Explore offers',endsAt:end,updatedAt:Date.now()});say('popMsg',$('popEn').checked?'Saved ✓ The popup is live.':'Saved ✓ The popup is switched off.',1)}catch(x){say('popMsg',x.message)}};
 
 /* ---------- PRODUCTS (with tiers) ---------- */
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -397,7 +417,7 @@ onAuthStateChanged(auth,u=>{S.subs.forEach(f=>f());S.subs=[];const ok=!!u&&u.ema
   if(u&&!ok){say('lm','This email is not the owner. Logged out.');signOut(auth);return}
   if(!ok)return;
   const w=(n,k)=>S.subs.push(onSnapshot(collection(db,n),s=>{S[k]=snap(s);all()},e=>console.error(n,e)));
-  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');w('planSettings','ps');w('offers','off');onSnapshot(collection(db,'planSettings'),s=>{const have=new Set(s.docs.map(d=>d.id));Object.keys(DEF).forEach(k=>{if(!have.has(k))setDoc(doc(db,'planSettings',k),{target:DEF[k],updatedAt:Date.now()}).catch(()=>{})})},()=>{});
+  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');w('planSettings','ps');w('offers','off');w('siteContent','sc');onSnapshot(collection(db,'planSettings'),s=>{const have=new Set(s.docs.map(d=>d.id));Object.keys(DEF).forEach(k=>{if(!have.has(k))setDoc(doc(db,'planSettings',k),{target:DEF[k],updatedAt:Date.now()}).catch(()=>{})})},()=>{});
   setInterval(()=>{$('clock').textContent=new Date().toLocaleString('en-GB',{timeZone:'Africa/Kampala'})+' EAT'},1000)});
 </script>
 </body>
