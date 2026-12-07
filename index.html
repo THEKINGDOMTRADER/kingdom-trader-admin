@@ -112,6 +112,15 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
       <button class="btn" id="tx">Export to Excel</button><div class="msg" id="tm"></div></div>
     <div class="sx" id="trk"></div>
   </section>
+  <section id="v-instruments" hidden>
+    <h3>Instruments members can choose</h3>
+    <p class="note">This is the list members pick from under each MT5 account, and the list the signal server checks. Only add instruments your master bot trades and that you know have good spreads on most brokers. Hiding an instrument stops new picks; members who already have it keep it.</p>
+    <div id="insList"></div>
+    <div class="card"><div class="eyebrow">Add or change an instrument</div><p class="note">Using an id that already exists updates it.</p>
+      <div class="g3"><div><label>Id (the master bot's name, e.g. EURUSD)</label><input id="iid"></div><div><label>Name members see</label><input id="inm" placeholder="Euro / US Dollar"></div><div><label>Category</label><select id="ict"><option>Forex</option><option>Metals</option><option>Synthetics</option></select></div></div>
+      <div class="g3"><div><label>Broker (for synthetics, e.g. Deriv)</label><input id="ibr" placeholder="shown to members"></div><div><label>Other names (comma separated)</label><input id="ial" placeholder="GOLD, XAUUSD.m"></div><div><label>Visible to members?</label><select id="iac"><option value="1">Yes</option><option value="0">No (hidden)</option></select></div></div>
+      <button class="btn" id="isave">Save instrument</button><button class="btn g" id="iclr" type="button">Clear</button><div class="msg" id="im"></div></div>
+  </section>
   <section id="v-offers" hidden><h3>Create an offer</h3><p class="note">An offer lowers the rent prices of the tiers you pick, live on the site, until you remove it. Removing it puts the original prices back exactly. Prices cannot be edited in Products while an offer is live on that product.</p>
     <div class="card"><div class="g3"><div><label>Product</label><select id="op"></select></div><div><label>Discount %</label><input id="opc" type="number" value="20" min="1" max="90"></div><div><label>Offer title</label><input id="ot" placeholder="e.g. Launch week"></div></div>
       <div style="margin:8px 0"><label>Ends (optional)</label><input id="oe" type="datetime-local"><p class="note">Prices go back automatically the next time you open this admin site after the end time. Remove the offer yourself if you need it exact.</p></div>
@@ -140,7 +149,7 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,collection,doc,getDoc,getDocs,query,where,setDoc,updateDoc,onSnapshot,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,doc,getDoc,getDocs,query,where,setDoc,updateDoc,onSnapshot,writeBatch,serverTimestamp,arrayUnion} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const app=initializeApp({apiKey:"AIzaSyBTMWE--vpIlQPS081VEv1RoaGCDbvIZhM",authDomain:"the-kingdom-trader-app.firebaseapp.com",projectId:"the-kingdom-trader-app",storageBucket:"the-kingdom-trader-app.firebasestorage.app",messagingSenderId:"590959238217",appId:"1:590959238217:web:3fc9f54aec6ccaa14ab398"});
 const auth=getAuth(app),db=getFirestore(app),ADMIN='thekingdomtrader7@gmail.com';
 const $=i=>document.getElementById(i),esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -150,7 +159,7 @@ const ms=t=>t&&t.toMillis?t.toMillis():(typeof t==='number'?t:0),fd=t=>t?new Dat
 const say=(id,t,ok)=>{const e=$(id);e.textContent=t;e.style.color=ok?'var(--buy)':'var(--sell)'};
 const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],ps:[],off:[],sc:[],sel:new Set(),calc:null,subs:[]};
 const PLANS={w2:{n:'2-week plan',d:14},m1:{n:'1-month plan',d:30},m3:{n:'3-month plan',d:90},m6:{n:'6-month plan',d:180}};
-const TABS=[['orders','Orders'],['enr','Enrollments'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['offers','Offers']];
+const TABS=[['orders','Orders'],['enr','Enrollments'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['instruments','Instruments'],['offers','Offers']];
 function tabs(){const w=S.led.filter(walPend).length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={wallet:w,plans:p,trf:S.trf.filter(t=>t.status==='out'&&t.dueBack-Date.now()<=3*D).length};
   const tb=$('tabs'),prev=tb.scrollLeft;
   tb.innerHTML=TABS.map(([k,n])=>`<button class="tab ${cur===k?'on':''}" data-t="${k}">${n}${b[k]?`<b>${b[k]}</b>`:''}</button>`).join('');
@@ -173,7 +182,8 @@ $('orders').onclick=async e=>{const b=e.target.closest('.sv');if(!b)return;const
 const lf=()=>{const q=($('lq').value||'').trim().toLowerCase(),st=$('ls').value;return S.lic.filter(l=>(!st||l.status===st)&&(!q||[l.licenseKey,l.ticketId,l.product,l.tier,(l.accounts||[]).join(' '),l.mt5AccountNumber,l.tradingViewUsername].join(' ').toLowerCase().includes(q)))};
 function lics(){const LL=lf().sort((a,b)=>ms(b.createdAt)-ms(a.createdAt));$('lics').innerHTML=LL.length?LL.map(l=>`<div class="card"><div class="row"><b>${esc(l.product)}${l.tier?' · '+esc(l.tier):''}</b><span class="pill ${l.status==='Active'?'ok':'bad'}">${esc(l.status)}</span></div>
   <div class="note mono">${esc(l.licenseKey||'no key')} · Ticket ${esc(l.ticketId||'—')}</div>
-  <div class="note">${esc(l.platform)} · ${esc((l.accounts||[]).join(', ')||l.mt5AccountNumber||l.tradingViewUsername||'no account yet')} · up to ${l.maxSlots||'?'} accounts · ${l.instruments||'?'} instruments · VPS ${l.vps?'yes':'no'} · ${l.expiryDate?'expires '+esc(l.expiryDate):'lifetime'}</div>
+  <div class="note">${esc(l.platform)} · ${esc((l.accounts||[]).join(', ')||l.mt5AccountNumber||l.tradingViewUsername||'no account yet')} · up to ${l.maxSlots||'?'} accounts · ${l.instruments||'?'} instruments per account · VPS ${l.vps?'yes':'no'} · ${l.expiryDate?'expires '+esc(l.expiryDate):'lifetime'}</div>
+  ${accPanel(l)}
   <button class="btn s ${l.status==='Active'?'r':''}" data-lic="${l.id}" data-to="${l.status==='Active'?'Suspended':'Active'}">${l.status==='Active'?'Suspend':'Activate'}</button><button class="btn s g" data-renew="${l.id}">Renew</button><button class="btn s g" data-tier="${l.id}">Change tier</button></div>`).join(''):'<p class="note">No licences yet. They are created automatically when a customer pays.</p>'}
 $('lq').oninput=lics;$('ls').onchange=lics;
 $('lics').onclick=async e=>{const b=e.target.closest('[data-lic]'),rn=e.target.closest('[data-renew]'),tc=e.target.closest('[data-tier]');
@@ -185,6 +195,8 @@ $('lics').onclick=async e=>{const b=e.target.closest('[data-lic]'),rn=e.target.c
     S.req.filter(r=>r.renewalForLicenseId===l.id&&r.status!=='Completed').forEach(r=>bt.update(doc(db,'requests',r.id),{status:'Completed',note:'Renewed until '+exp}));await bt.commit()}
   if(tc){const l=S.lic.find(x=>x.id===tc.dataset.tier),p=l&&S.prod.find(x=>x.id===l.product),T=(p&&p.tiers)||[];if(!T.length)return alert('This product has no tiers saved.');
     const k=prompt('Switch to which tier? Type the key or name:\n'+T.map(t=>t.key+' — '+t.name).join('\n'),l.tierKey||''),t=T.find(x=>x.key===k||x.name===k);if(!t)return;
+    const nAcc=accOf(l).length,nIns=Math.max(0,...accOf(l).map(a=>aiOf(l,a).length));
+    if(nAcc>t.mt5Accounts||(t.instruments>0&&nIns>t.instruments))return alert('This licence has '+nAcc+' account(s) and up to '+nIns+' instruments on one account.\nThe tier "'+t.name+'" allows '+t.mt5Accounts+' account(s) and '+(t.instruments||'any number of')+' instruments per account.\n\nRemove the extra accounts or instruments first (each removal counts as the licence\'s change for the month; accept the exception when asked), then change the tier.');
     await updateDoc(doc(db,'licenses',l.id),{tier:t.name,tierKey:t.key,maxSlots:t.mt5Accounts,instruments:t.instruments,vps:!!t.vps})}
   }catch(x){alert(x.message)}};
 
@@ -373,7 +385,7 @@ $('popSave').onclick=async()=>{const end=$('popEnd').value?new Date($('popEnd').
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function tierRow(t={}){const d=document.createElement('div');d.className='tier';d.innerHTML=`<div class="g2"><div><label>Tier name</label><input class="tn" value="${esc(t.name||'')}" placeholder="e.g. Lite"></div><div><label>Rent per month ($)</label><input class="tr" type="number" value="${t.rentPrice||''}"></div></div>
   <div class="g2"><div><label>Rent for 14 days ($)</label><input class="t14" type="number" value="${t.rent14||''}" placeholder="blank = auto"></div><div><label>Rent for 1 year ($)</label><input class="ty" type="number" value="${t.rentYear||''}" placeholder="blank = auto"></div></div>
-  <div class="g3"><div><label>MT5 accounts allowed</label><input class="ta" type="number" value="${t.mt5Accounts||''}"></div><div><label>Instruments allowed</label><input class="ti" type="number" value="${t.instruments||''}"></div><div><label>VPS included?</label><select class="tv"><option value="0">No</option><option value="1" ${t.vps?'selected':''}>Yes</option></select></div></div>
+  <div class="g3"><div><label>MT5 accounts allowed</label><input class="ta" type="number" value="${t.mt5Accounts||''}"></div><div><label>Instruments allowed per MT5 account</label><input class="ti" type="number" value="${t.instruments||''}"></div><div><label>VPS included?</label><select class="tv"><option value="0">No</option><option value="1" ${t.vps?'selected':''}>Yes</option></select></div></div>
   <label>Picture for this tier (link or file name)</label><input class="tp" value="${esc(t.imageUrl||'')}" placeholder="e.g. lite.jpg or https://..."><label>Google Drive download link for this tier</label><input class="tl" value="${esc(t.link||'')}" placeholder="https://drive.google.com/..."><button class="btn s g rm" type="button">Remove tier</button>`;$('tiers').appendChild(d)}
 const auto14=m=>Math.round(m/30*14*1.05),autoYr=m=>Math.round(m/30*365*0.75);
 $('tiers').oninput=e=>{const t=e.target.closest('.tier');if(!t||!e.target.classList.contains('tr'))return;const m=+e.target.value;t.querySelector('.t14').placeholder=m>0?'blank = auto ($'+auto14(m)+')':'blank = auto';t.querySelector('.ty').placeholder=m>0?'blank = auto ($'+autoYr(m)+')':'blank = auto'};
@@ -407,12 +419,74 @@ $('ex').onclick=async()=>{const L=enrRows();if(!L.length)return say('em','Nothin
   try{await loadXlsx();const rows=L.map(({r,l,t})=>({'Date enrolled':fd(t),'Member':r.name||'','Contact':r.contact||'','Service':r.title||r.service||'','Platform':r.platform||'','Tier':r.tier||'','Ticket':r.ticketId||'','Order':r.orderId||'','Status':r.status||'','Amount (USD)':r.amountDue||'','Licence key':l?l.licenseKey||'':'','Expires':l?(l.expiryDate||'Lifetime'):''})),wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Enrolments');XLSX.writeFile(wb,'kingdom-trader-enrolments-'+new Date().toISOString().slice(0,10)+'.xlsx');say('em','Excel file downloaded ✓',1)}catch(x){say('em',x.message)}};
 
+
+/* ---------- INSTRUMENTS (the list members pick from) ---------- */
+const CATS=['Forex','Metals','Synthetics'];
+const STARTER=[{id:'EURUSD',name:'Euro / US Dollar',category:'Forex',broker:'',aliases:[],active:true},{id:'GBPUSD',name:'British Pound / US Dollar',category:'Forex',broker:'',aliases:[],active:true},{id:'AUDUSD',name:'Australian Dollar / US Dollar',category:'Forex',broker:'',aliases:[],active:true},{id:'XAUUSD',name:'Gold / US Dollar',category:'Metals',broker:'',aliases:['GOLD'],active:true}];
+const ik=x=>String(x==null?'':x).toUpperCase().replace(/[^A-Z0-9]/g,'');
+const catDoc=()=>S.sc.find(x=>x.id==='instrumentCatalog');
+const catItems=()=>{const d=catDoc();return d&&Array.isArray(d.items)?d.items.map(x=>({...x,aliases:Array.isArray(x.aliases)?x.aliases:[]})):STARTER.map(x=>({...x}))};
+const saveCat=items=>setDoc(doc(db,'siteContent','instrumentCatalog'),{items,updatedAt:Date.now()});
+function ins(){const L=catItems(),cats=CATS.concat([...new Set(L.map(x=>x.category))].filter(c=>!CATS.includes(c)));
+  $('insList').innerHTML=(catDoc()?'':'<p class="note">No list has been saved yet, so this is the starter list. It is saved the first time you add or change something.</p>')+cats.map(c=>{const R=L.filter(x=>x.category===c);
+    return R.length?`<h3>${esc(c)}</h3>`+R.map(x=>`<div class="card row"><div><b>${esc(x.name)}</b> <span class="pill ${x.active!==false?'ok':'bad'}">${x.active!==false?'Visible':'Hidden'}</span><div class="note mono">${esc(x.id)}${x.broker?' · find it at '+esc(x.broker):''}${x.aliases.length?' · also: '+esc(x.aliases.join(', ')):''}</div></div><div><button class="btn s g" data-iedit="${esc(x.id)}">Edit</button><button class="btn s g" data-ihide="${esc(x.id)}">${x.active!==false?'Hide':'Show'}</button></div></div>`).join(''):''}).join('')}
+const iclear=()=>{['iid','inm','ibr','ial'].forEach(i=>$(i).value='');$('iid').readOnly=false;$('ict').value='Forex';$('iac').value='1'};
+$('iclr').onclick=()=>{iclear();say('im','',1)};
+$('insList').onclick=async e=>{const ed=e.target.closest('[data-iedit]'),hd=e.target.closest('[data-ihide]');
+  try{if(ed){const x=catItems().find(i=>i.id===ed.dataset.iedit);if(!x)return;$('iid').value=x.id;$('iid').readOnly=true;$('inm').value=x.name||'';$('ict').value=x.category;$('ibr').value=x.broker||'';$('ial').value=x.aliases.join(', ');$('iac').value=x.active!==false?'1':'0';say('im','Editing '+x.id+'. Change what you need, then press Save.',1)}
+  if(hd){const L=catItems(),x=L.find(i=>i.id===hd.dataset.ihide);if(!x)return;x.active=x.active===false;await saveCat(L)}}catch(er){say('im',er.message)}};
+$('isave').onclick=async()=>{const id=$('iid').value.trim(),L=catItems(),at=L.findIndex(x=>ik(x.id)===ik(id));
+  if(!/^[A-Za-z0-9 ._-]{2,40}$/.test(id)||ik(id).length<2)return say('im','The id needs 2 to 40 letters, digits, spaces, dots or dashes.');
+  const it={id:at>=0?L[at].id:id,name:$('inm').value.trim()||id,category:$('ict').value,broker:$('ibr').value.trim(),aliases:[...new Set($('ial').value.split(',').map(a=>a.trim()).filter(Boolean))],active:$('iac').value==='1'};
+  const mine=new Set([ik(it.id),...it.aliases.map(ik)]);
+  for(const o of L){if(o===L[at])continue;if([ik(o.id),...o.aliases.map(ik)].some(k=>mine.has(k)))return say('im','The id or an alias clashes with "'+o.id+'". Each name must belong to one instrument.')}
+  if(it.category==='Synthetics'&&!it.broker&&!confirm('Synthetics are not on every broker. Save without a broker?'))return;
+  try{await saveCat(at>=0?L.map((x,i)=>i===at?it:x):[...L,it]);say('im','Saved ✓ Members see it within a minute.',1);iclear()}catch(er){say('im',er.message)}};
+
+/* ---------- LICENCE ACCOUNTS AND INSTRUMENTS (same rules as the Claude connector tools) ---------- */
+const MONTH=30*D,iso=t=>new Date(t).toISOString().slice(0,10);
+const accOf=l=>{const a=(Array.isArray(l.accounts)?l.accounts:[]).map(String).filter(Boolean);if(l.mt5AccountNumber&&!a.includes(String(l.mt5AccountNumber)))a.unshift(String(l.mt5AccountNumber));return a};
+const aiOf=(l,a)=>{const m=l.accountInstruments;return m&&typeof m==='object'&&Array.isArray(m[a])?m[a].map(String):[]};
+function accPanel(l){if(l.platform==='TradingView')return '';
+  const A=accOf(l),per=+l.instruments||0,last=+l.lastChangeAt||0;
+  return `<div class="tier"><div class="row"><b>MT5 accounts · ${A.length} of ${l.maxSlots||'?'}</b><span class="note">${last?'Last change '+iso(last)+' · next normal change '+iso(last+MONTH):'No change made yet'}</span></div>`
+  +(A.length?A.map(a=>{const L=aiOf(l,a),opts=catItems().filter(x=>x.active!==false&&!L.some(y=>ik(y)===ik(x.id))),at=`data-l="${esc(l.id)}" data-a="${esc(a)}"`;
+    return `<div style="margin:10px 0"><span class="mono">${esc(a)}</span> <span class="note">${L.length}${per?' of '+per:''} instruments</span>
+      <div style="margin:6px 0">${L.length?L.map(i=>`<button type="button" class="pill" style="cursor:pointer" data-rmi ${at} data-i="${esc(i)}" title="Remove from this account">${esc(i)} ✕</button> `).join(''):'<span class="note">No instruments yet</span>'}</div>
+      ${opts.length&&(!per||L.length<per)?`<select class="ains">${opts.map(o=>`<option value="${esc(o.id)}">${esc(o.name)} (${esc(o.category)})</option>`).join('')}</select><button type="button" class="btn s" data-addi ${at}>Add instrument</button>`:''}
+      <button type="button" class="btn s g" data-swapacc ${at}>Swap account</button><button type="button" class="btn s rm" data-rmacc ${at}>Remove account</button></div>`}).join(''):'<p class="note">No MT5 account added yet. The member adds it in My Account.</p>')
+  +`<p class="note">Members can only add. Swaps and removals are yours, one per licence every 30 days unless you accept an exception.</p></div>`}
+const monthlyOK=l=>{const last=+l.lastChangeAt||0;return !last||Date.now()>=last+MONTH||confirm('This licence already had a change on '+iso(last)+'. The next one is normally allowed from '+iso(last+MONTH)+'.\n\nMake an exception?')};
+const logE=o=>arrayUnion({at:Date.now(),by:'admin page',reason:'',override:false,...o});
+$('lics').addEventListener('click',async e=>{
+  const t=e.target.closest('[data-rmi],[data-addi],[data-swapacc],[data-rmacc]');if(!t)return;
+  const l=S.lic.find(x=>x.id===t.dataset.l);if(!l)return;const a=t.dataset.a,A=accOf(l),m={...(l.accountInstruments||{})},ref=doc(db,'licenses',l.id),today=new Date().toISOString().slice(0,10);
+  try{
+  if(t.matches('[data-addi]')){const id=t.parentElement.querySelector('.ains').value,L=aiOf(l,a),per=+l.instruments||0;
+    if(per&&L.length>=per)return alert('All '+per+' instrument slots on this account are used.');
+    if(!confirm('Add '+id+' to account '+a+'?'))return;
+    m[a]=[...L,id];await updateDoc(ref,{accountInstruments:m,changeLog:logE({kind:'instrument',account:a,removed:'',added:id})})}
+  else if(t.matches('[data-rmi]')){const id=t.dataset.i;if(!monthlyOK(l))return;if(!confirm('Remove '+id+' from account '+a+'?'))return;
+    m[a]=aiOf(l,a).filter(x=>x!==id);await updateDoc(ref,{accountInstruments:m,lastChangeAt:Date.now(),changeLog:logE({kind:'instrument',account:a,removed:id,added:''})})}
+  else if(t.matches('[data-swapacc]')){const to=(prompt('New MT5 account number to replace '+a+' (digits only):','')||'').trim();if(!to)return;
+    if(!/^\d{4,12}$/.test(to))return alert('An MT5 account number is digits only (4 to 12 digits).');
+    if(A.includes(to))return alert('That account is already on this licence.');
+    const clash=S.lic.find(x=>x.id!==l.id&&x.uid!==l.uid&&x.status==='Active'&&(!x.expiryDate||x.expiryDate>=today)&&accOf(x).includes(to));
+    if(clash)return alert('That account is already on another member\'s active licence ('+clash.id+').');
+    if(!monthlyOK(l))return;if(!confirm('Replace '+a+' with '+to+' on '+l.product+'? Its instruments move with it.'))return;
+    const N=A.map(x=>x===a?to:x);m[to]=m[a]||[];delete m[a];
+    await updateDoc(ref,{accounts:N,accountInstruments:m,mt5AccountNumber:String(l.mt5AccountNumber||'')===a?to:(l.mt5AccountNumber||N[0]),lastChangeAt:Date.now(),changeLog:logE({kind:'account',from:a,to})})}
+  else if(t.matches('[data-rmacc]')){if(!monthlyOK(l))return;if(!confirm('Remove account '+a+' and its instruments from this licence?\n\nThe member can then add a different account in the free slot.'))return;
+    const N=A.filter(x=>x!==a);delete m[a];
+    await updateDoc(ref,{accounts:N,accountInstruments:m,mt5AccountNumber:String(l.mt5AccountNumber||'')===a?(N[0]||''):(l.mt5AccountNumber||''),lastChangeAt:Date.now(),changeLog:logE({kind:'account',from:a,to:''})})}
+  }catch(er){alert(er.message)}});
+
 /* ---------- SETTINGS ---------- */
 
 /* ---------- LOGIN AND LIVE DATA ---------- */
 $('go').onclick=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(x){say('lm','Wrong email or password.')}};
 $('out').onclick=()=>signOut(auth);
-const all=()=>{fEnr();fOff();bkInfo();fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods()};
+const all=()=>{fEnr();fOff();bkInfo();fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods();ins()};
 onAuthStateChanged(auth,u=>{S.subs.forEach(f=>f());S.subs=[];const ok=!!u&&u.email===ADMIN;$('login').hidden=ok;$('app').hidden=!ok;$('out').hidden=!u;
   if(u&&!ok){say('lm','This email is not the owner. Logged out.');signOut(auth);return}
   if(!ok)return;
