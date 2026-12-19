@@ -91,7 +91,7 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
     <p class="note" id="bn"></p><button class="btn r" id="bdel" disabled>Delete the backed-up orders</button><div class="msg" id="bm"></div></div>
   <input id="q" placeholder="Search ticket ID, order ID or name"><div id="orders"></div></section>
   <section id="v-licenses" hidden><div class="g2"><div><label>Search key, ticket, product or account</label><input id="lq"></div><div><label>Status</label><select id="ls"><option value="">All</option><option>Active</option><option>Suspended</option></select></div></div><div id="lics"></div></section>
-  <section id="v-enr" hidden><h3>Enrollments</h3><p class="note">Bots are rented, not sold. These are the people we have, and every order with its date, service, ticket and licence.</p><div class="sx" id="enrsum"></div><h3>Expired and expiring licences</h3><p class="note">Expired first, then the ones ending in the next 7 days.</p><div class="sx" id="expl"></div><div class="card"><div class="g3"><div><label>Enrolled from</label><input id="ef" type="date"></div><div><label>Enrolled to</label><input id="et" type="date"></div><div><label>Service</label><select id="es"></select></div></div><div class="g2"><div><label>Status</label><select id="est"><option value="">All</option><option>Received</option><option>Awaiting Payment</option><option>Pending Payment</option><option>In Progress</option><option>Completed</option></select></div><div><label>Search</label><input id="eq" placeholder="Name, contact, ticket, order or licence key"></div></div><button class="btn" id="ex">Export to Excel</button><div class="msg" id="em"></div></div><div class="sx" id="enrl"></div></section>
+  <section id="v-enr" hidden><h3>Enrollments</h3><p class="note">Bots are rented, not sold. These are the people we have, and every order with its date, service, ticket and licence.</p><div class="sx" id="enrsum"></div><div id="enrdet"></div><h3>Expired and expiring licences</h3><p class="note">Expired first, then the ones ending in the next 7 days.</p><div class="sx" id="expl"></div><div class="card"><div class="g3"><div><label>Enrolled from</label><input id="ef" type="date"></div><div><label>Enrolled to</label><input id="et" type="date"></div><div><label>Service</label><select id="es"></select></div></div><div class="g2"><div><label>Status</label><select id="est"><option value="">All</option><option>Received</option><option>Awaiting Payment</option><option>Pending Payment</option><option>In Progress</option><option>Completed</option></select></div><div><label>Search</label><input id="eq" placeholder="Name, contact, ticket, order or licence key"></div></div><button class="btn" id="ex">Export to Excel</button><div class="msg" id="em"></div></div><div class="sx" id="enrl"></div></section>
   <section id="v-leads" hidden><h3>Leads: custom builds and enquiries</h3><p class="note">Everyone who asked for a custom strategy build or sent an enquiry. Set a stage, write a note and a follow-up date so nobody is lost. New ones show in red on the tab.</p>
     <div class="g2"><div><label>Stage</label><select id="lst"><option value="">All</option><option value="New">New</option><option>Contacted</option><option>Quoted</option><option>Won</option><option>Lost</option></select></div><div><label>Search</label><input id="lq2" placeholder="Name, contact or words in the message"></div></div><div id="leadl"></div></section>
   <section id="v-money" hidden><h3>Money check</h3><p class="note">Real money only. Demo wallets are left out. Use this to see that our figures agree with the gateway.</p><div class="sx" id="mon"></div>
@@ -100,7 +100,7 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
     <div id="bkTop"></div>
     <h3>Bot rentals by tier</h3><div class="g2"><div><label>Month</label><input id="bkm" type="month"></div><div></div></div><p class="note">Renewals count as rentals. Tiers with no rentals in the month are listed too.</p><div id="bkTier"></div>
     <h3>Custom builds</h3><div id="bkCustom"></div>
-    <h3>Investments by plan</h3><div id="bkInv"></div>
+    <h3>Investments by plan</h3><div id="bkInv"></div><div id="bkPlanDet"></div>
     <h3>Member wallets</h3><div id="bkMem"></div>
     <h3>Gateway fees and expected balance</h3><div id="bkFee"></div>
   </section>
@@ -132,7 +132,7 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
     <p class="note">This is the list members pick from under each MT5 account, and the list the signal server checks. Only add instruments your master bot trades and that you know have good spreads on most brokers. Hiding an instrument stops new picks; members who already have it keep it.</p>
     <div id="insList"></div>
     <div class="card"><div class="eyebrow">Add or change an instrument</div><p class="note">Using an id that already exists updates it.</p>
-      <div class="g3"><div><label>Id (the master bot's name, e.g. EURUSD)</label><input id="iid"></div><div><label>Name members see</label><input id="inm" placeholder="Euro / US Dollar"></div><div><label>Category</label><select id="ict"><option>Forex</option><option>Metals</option><option>Synthetics</option></select></div></div>
+      <div class="g3"><div><label>Id (the master bot's name, e.g. EURUSD)</label><input id="iid"></div><div><label>Name members see</label><input id="inm" placeholder="Euro / US Dollar"></div><div><label>Category</label><select id="ict"><option>Forex</option><option>Metals</option><option>Indices</option><option>Synthetics</option></select></div></div>
       <div class="g3"><div><label>Broker (for synthetics, e.g. Deriv)</label><input id="ibr" placeholder="shown to members"></div><div><label>Other names (comma separated)</label><input id="ial" placeholder="GOLD, XAUUSD.m"></div><div><label>Visible to members?</label><select id="iac"><option value="1">Yes</option><option value="0">No (hidden)</option></select></div></div>
       <button class="btn" id="isave">Save instrument</button><button class="btn g" id="iclr" type="button">Clear</button><div class="msg" id="im"></div></div>
   </section>
@@ -285,8 +285,8 @@ $('invs').onclick=async e=>{if(!e.target.closest('#asg'))return;
   try{const b=writeBatch(db),ids=await takeIds(b,A.length,'inv');A.forEach((x,i)=>b.update(doc(db,'contributions',x.id),{invId:ids[i]}));await b.commit()}catch(x){const m=$('asm');if(m)m.textContent=' '+x.message}};
 
 /* plan wallets */
-function walletRows(){const O=S.trf.filter(t=>t.status==='out');return PK.map(k=>{const home=sum(realCon().filter(x=>x.plan===k&&x.status==='active')),o=O.filter(t=>t.fromPlan===k).reduce((a,t)=>a+t.amount,0),i=O.filter(t=>t.toPlan===k).reduce((a,t)=>a+t.amount,0);return{n:PLANS[k].n,home,o,i,held:home-o+i}})}
-function fWal(){$('pw').innerHTML=`<table><tr><th>Plan wallet</th><th class="num">Home capital</th><th class="num">Sent out</th><th class="num">Received</th><th class="num">Held now</th></tr>${walletRows().map(r=>`<tr><td>${r.n}</td><td class="num">${money(r.home)}</td><td class="num">${r.o?'−'+money(r.o):'—'}</td><td class="num">${r.i?'+'+money(r.i):'—'}</td><td class="num"><b>${money(r.held)}</b></td></tr>`).join('')}</table>`}
+function walletRows(){const O=S.trf.filter(t=>t.status==='out'),td=dayKey(Date.now());return PK.map(k=>{const C=realCon().filter(x=>x.plan===k),A=C.filter(x=>x.status==='active'),P=C.filter(x=>x.status==='pending'),T=C.filter(x=>ms(x.createdAt)&&dayKey(ms(x.createdAt))===td),home=sum(A),o=O.filter(t=>t.fromPlan===k).reduce((a,t)=>a+t.amount,0),i=O.filter(t=>t.toPlan===k).reduce((a,t)=>a+t.amount,0);return{k,n:PLANS[k].n,home,o,i,held:home-o+i,inv:A.length,wait:sum(P),waitN:P.length,today:sum(T),todayN:T.length}})}
+function fWal(){$('pw').innerHTML=`<table><tr><th>Plan wallet</th><th class="num">Investors</th><th class="num">Home capital</th><th class="num">Sent out</th><th class="num">Received</th><th class="num">Held now</th><th class="num">Joined today</th><th class="num">Waiting</th></tr>${walletRows().map(r=>`<tr><td>${r.n}</td><td class="num">${r.inv}</td><td class="num">${money(r.home)}</td><td class="num">${r.o?'−'+money(r.o):'—'}</td><td class="num">${r.i?'+'+money(r.i):'—'}</td><td class="num"><b>${money(r.held)}</b></td><td class="num">${r.todayN?money(r.today)+' ('+r.todayN+')':'—'}</td><td class="num">${r.waitN?money(r.wait)+' ('+r.waitN+')':'—'}</td></tr>`).join('')}</table><p class="note">Joined today = money put into the plan today. Waiting = joined but not yet confirmed by you. For the investors in each plan, open the Service wallets tab and tap a plan.</p>`}
 
 /* move money */
 function fMv(){const from=$('mf').value,L=realCon().filter(x=>x.plan===from&&x.status==='active'&&!outOf(x.id)).sort((a,b)=>joined(a)-joined(b));
@@ -463,18 +463,16 @@ $('gwb').oninput=gwo;try{const sv=localStorage.getItem('ktGw');if(sv)$('gwb').va
 const enrRows=()=>{const a=dayMs($('ef').value),z=dayMs($('et').value,1),sv=$('es').value,st=$('est').value,q=$('eq').value.trim().toLowerCase();
   return S.req.map(r=>({r,l:S.lic.find(x=>x.ticketId&&x.ticketId===r.ticketId),t:ms(r.createdAt)})).filter(({r,l,t})=>(!a||t>=a)&&(!z||t<=z)&&(!sv||(r.title||r.service)===sv)&&(!st||r.status===st)&&(!q||[r.name,r.contact,r.ticketId,r.orderId,l&&l.licenseKey].join(' ').toLowerCase().includes(q))).sort((x,y)=>y.t-x.t)};
 function enrSummary(){
-  const uids=k=>new Set(k.map(x=>x.uid).filter(Boolean)),today=new Date().toISOString().slice(0,10),
-    rentReq=S.req.filter(r=>/rent|renew/i.test(r.service||r.title||'')),
-    activeLic=S.lic.filter(l=>l.status==='Active'&&(!l.expiryDate||l.expiryDate>=today)),
+  const uids=k=>new Set(k.map(x=>x.uid).filter(Boolean)),{rentReq,activeLic}=enrParts(),
     seen=new Set([...uids(S.req),...uids(S.lic),...uids(S.led),...uids(S.con)]),
     reg=S.usrOk?S.usr.length:seen.size,
-    box=(n,t,s)=>`<div class="card" style="min-width:150px;flex:1"><div class="eyebrow">${t}</div><div style="font-size:26px;font-weight:600">${n}</div><div class="note">${s}</div></div>`;
+    box=(n,t,s,k)=>`<div class="card" data-v="${k}" style="min-width:150px;flex:1;cursor:pointer;${S.enrView===k?'border-color:var(--c)':''}"><div class="eyebrow">${t}</div><div style="font-size:26px;font-weight:600">${n}</div><div class="note">${s}</div></div>`;
   $('enrsum').innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap">`+
-    box(reg,'Members',S.usrOk?'registered on the site':'with any activity (the registered list could not be read)')+
-    box(uids(rentReq).size,'Renters','people who have rented a bot')+
-    box(uids(activeLic).size,'Active now','people with a live licence')+
-    box(rentReq.length,'Rentals','rent and renewal orders in total')+box(expRows().filter(x=>x.left<0).length,'Expired','licences past their end date')+box(expRows().filter(x=>x.left>=0).length,'Ending in 7 days','licences about to expire')+`</div>`}
-function fEnr(){enrSummary();const sel=$('es'),cur=sel.value,h='<option value="">All services</option>'+[...new Set(S.req.map(r=>r.title||r.service).filter(Boolean))].sort().map(v=>`<option>${esc(v)}</option>`).join('');if(sel.dataset.l!==h){sel.innerHTML=h;sel.dataset.l=h;sel.value=cur}
+    box(reg,'Members',S.usrOk?'registered on the site':'with any activity (the registered list could not be read)','members')+
+    box(uids(rentReq).size,'Renters','people who have rented a bot','renters')+
+    box(uids(activeLic).size,'Active now','people with a live licence','active')+
+    box(rentReq.length,'Rentals','rent and renewal orders in total','rentals')+box(expRows().filter(x=>x.left<0).length,'Expired','licences past their end date','expired')+box(expRows().filter(x=>x.left>=0).length,'Ending in 7 days','licences about to expire','ending')+`</div>`}
+function fEnr(){enrSummary();fEnrDet();const sel=$('es'),cur=sel.value,h='<option value="">All services</option>'+[...new Set(S.req.map(r=>r.title||r.service).filter(Boolean))].sort().map(v=>`<option>${esc(v)}</option>`).join('');if(sel.dataset.l!==h){sel.innerHTML=h;sel.dataset.l=h;sel.value=cur}
   const L=enrRows();$('enrl').innerHTML=L.length?`<p class="note">${L.length} enrolment(s)</p><table><tr><th>Date enrolled</th><th>Member</th><th>Service</th><th>Ticket / Order</th><th>Status</th><th>Licence</th></tr>${L.slice(0,300).map(({r,l,t})=>`<tr><td>${fd(t)}</td><td>${esc(r.name||'')}<br><span class="note">${esc(r.contact||'')}</span></td><td>${esc(r.title||r.service||'')}<br><span class="note">${esc(r.platform||'')}${r.tier?' · '+esc(r.tier):''}</span></td><td class="mono">${esc(r.ticketId||'—')}<br>${esc(r.orderId||'')}</td><td><span class="pill ${r.status==='Completed'?'ok':'mid'}">${esc(r.status||'Received')}</span></td><td class="mono">${l?esc(l.licenseKey||'no key')+'<br>'+(l.expiryDate?'expires '+esc(l.expiryDate):'lifetime'):'—'}</td></tr>`).join('')}</table>`:'<p class="note">No enrolments match.</p>'}
 ['ef','et','es','est','eq'].forEach(i=>{$(i).oninput=fEnr;$(i).onchange=fEnr});
 $('ex').onclick=async()=>{const L=enrRows();if(!L.length)return say('em','Nothing to export for these filters.');
@@ -483,7 +481,7 @@ $('ex').onclick=async()=>{const L=enrRows();if(!L.length)return say('em','Nothin
 
 
 /* ---------- INSTRUMENTS (the list members pick from) ---------- */
-const CATS=['Forex','Metals','Synthetics'];
+const CATS=['Forex','Metals','Indices','Synthetics'];
 const STARTER=[{id:'EURUSD',name:'Euro / US Dollar',category:'Forex',broker:'',aliases:[],active:true},{id:'GBPUSD',name:'British Pound / US Dollar',category:'Forex',broker:'',aliases:[],active:true},{id:'AUDUSD',name:'Australian Dollar / US Dollar',category:'Forex',broker:'',aliases:[],active:true},{id:'XAUUSD',name:'Gold / US Dollar',category:'Metals',broker:'',aliases:['GOLD'],active:true}];
 const ik=x=>String(x==null?'':x).toUpperCase().replace(/[^A-Z0-9]/g,'');
 const catDoc=()=>S.sc.find(x=>x.id==='instrumentCatalog');
@@ -583,7 +581,8 @@ function fBooks(){
   $('bkCustom').innerHTML=S.payOk?`<div style="display:flex;gap:10px;flex-wrap:wrap">${bx('Custom builds',money(custIn),custN+' paid · '+money(custM)+' in the selected month')}${bx('Other paid orders',money(othIn),othN+' paid directly through the gateway')}</div>`:'<p class="note">Cannot read the payments records yet, so this is not shown. See the note under Gateway fees.</p>';
   // investments by plan
   const W=walletRows();
-  $('bkInv').innerHTML=`<table><tr><th>Plan wallet</th><th class="num">Home capital</th><th class="num">Held now</th></tr>${W.map(r=>`<tr><td>${r.n}</td><td class="num">${money(r.home)}</td><td class="num"><b>${money(r.held)}</b></td></tr>`).join('')}<tr><td><b>Total</b></td><td class="num"><b>${money(W.reduce((a,r)=>a+r.home,0))}</b></td><td class="num"><b>${money(W.reduce((a,r)=>a+r.held,0))}</b></td></tr></table><p class="note">Move money between plans on the Transfers tab.</p>`;
+  $('bkInv').innerHTML=`<table><tr><th>Plan wallet</th><th class="num">Investors</th><th class="num">Home capital</th><th class="num">Joined today</th><th class="num">Waiting</th><th class="num">Held now</th></tr>${W.map(r=>`<tr data-pl="${r.k}" style="cursor:pointer${S.bkPlan===r.k?';background:var(--panel)':''}"><td><b>${r.n}</b></td><td class="num">${r.inv}</td><td class="num">${money(r.home)}</td><td class="num">${r.todayN?money(r.today)+' ('+r.todayN+')':'—'}</td><td class="num">${r.waitN?money(r.wait)+' ('+r.waitN+')':'—'}</td><td class="num"><b>${money(r.held)}</b></td></tr>`).join('')}<tr><td><b>Total</b></td><td class="num"><b>${W.reduce((a,r)=>a+r.inv,0)}</b></td><td class="num"><b>${money(W.reduce((a,r)=>a+r.home,0))}</b></td><td class="num"><b>${money(W.reduce((a,r)=>a+r.today,0))}</b></td><td class="num"><b>${money(W.reduce((a,r)=>a+r.wait,0))}</b></td><td class="num"><b>${money(W.reduce((a,r)=>a+r.held,0))}</b></td></tr></table><p class="note">Tap a plan to see who is in it. Move money between plans on the Transfers tab.</p>`;
+  fPlanDet();
   const invHeld=W.reduce((a,r)=>a+r.held,0);
   // member wallets
   const bal={},nm={};R.forEach(e=>{if(!e.uid)return;if(e.name)nm[e.uid]=e.name;if(e.status==='completed'||((e.status==='pending'||e.status==='processing')&&e.amount<0))bal[e.uid]=(bal[e.uid]||0)+(+e.amount||0)});
@@ -594,6 +593,42 @@ function fBooks(){
   $('bkFee').innerHTML=(S.payOk?`<div style="display:flex;gap:10px;flex-wrap:wrap">${bx('Gateway fees',money(S.feeU),F.n+' payments · collections '+money(F.c)+' · payouts '+money(F.po))}${bx('Gateway should hold',money(exp),'received − paid out + paid orders − fees')}</div>${F.miss?`<p class="note">${F.miss} paid payment${F.miss===1?' has':'s have'} no fee recorded (made before fee recording started, or the gateway did not report one). Their fees are not in the figures above.</p>`:''}<p class="note">To compare with the real MarzPay balance, type it into the box on the Money tab.</p>`:`<p class="note">The fee figures need read access to the payments records. In Firebase, open Firestore, then Rules, and add inside the main block: <span class="mono">match /payments/{id} { allow read: if request.auth != null && request.auth.token.email == 'thekingdomtrader7@gmail.com'; }</span>. Then publish the rules and reload this page.</p>`);
   $('bkTop').innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap">${bx('Member wallets',money(held),'owed to members')}${bx('Bot rentals',money(rentAll),'income from wallets')}${bx('Custom builds',S.payOk?money(custIn):'—','paid directly')}${bx('Investments',money(invHeld),'held across plan wallets')}${bx('Gateway fees',S.payOk?money(S.feeU):'—','recorded so far')}</div>`}
 $('bkm').onchange=fBooks;
+
+
+/* ---------- TAP-TO-SEE LISTS AND EXCEL EXPORT ---------- */
+S.enrView='';S.bkPlan='';
+const dayKey=t=>new Date(t+EAT).toISOString().slice(0,10);
+function exportRows(rows,sheet,file,msgId){if(!rows.length)return say(msgId,'Nothing to export.');
+  loadXlsx().then(()=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),sheet);XLSX.writeFile(wb,file+'-'+new Date().toISOString().slice(0,10)+'.xlsx');say(msgId,'Excel file downloaded ✓',1)}).catch(x=>say(msgId,x.message))}
+function listCard(title,rows,cols,onClose,exId,note){
+  return `<div class="card"><div class="eyebrow">${title}</div><p class="note">${rows.length} row${rows.length===1?'':'s'}${rows.length>300?' (first 300 shown, all are in the Excel file)':''}${note?' · '+note:''}</p><button class="btn" id="${exId}x">Export to Excel</button><button class="btn g" id="${exId}c">Close</button><div class="msg" id="${exId}m"></div>${rows.length?`<div class="sx"><table><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>${rows.slice(0,300).map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c]==null?'':String(r[c]))}</td>`).join('')}</tr>`).join('')}</table></div>`:'<p class="note">Nobody here yet.</p>'}</div>`}
+function enrParts(){const today=new Date().toISOString().slice(0,10),rq={};S.req.forEach(r=>{if(r.ticketId)rq[r.ticketId]=r});
+  return{rq,rentReq:S.req.filter(r=>/rent|renew/i.test(r.service||r.title||'')),activeLic:S.lic.filter(l=>l.status==='Active'&&(!l.expiryDate||l.expiryDate>=today))}}
+function peopleRows(){const by={},add=(uid,o)=>{if(!uid)return;const p=by[uid]=by[uid]||{uid,name:'',email:'',phone:'',joined:0};['name','email','phone'].forEach(k=>{if(!p[k]&&o[k])p[k]=o[k]});if(o.joined&&(!p.joined||o.joined<p.joined))p.joined=o.joined};
+  const isMail=v=>/@/.test(v||'');
+  if(S.usrOk)S.usr.forEach(u=>add(u.id||u.uid,{name:u.name||u.displayName||u.fullName||'',email:u.email||'',phone:u.phone||u.mobile||u.phoneNumber||'',joined:ms(u.createdAt)}));
+  S.req.forEach(r=>add(r.uid,{name:r.name,email:r.email||(isMail(r.contact)?r.contact:''),phone:isMail(r.contact)?'':(r.contact||''),joined:ms(r.createdAt)}));
+  S.con.forEach(c=>add(c.uid,{name:c.name,email:c.email,joined:ms(c.createdAt)}));S.led.forEach(e=>add(e.uid,{name:e.name,joined:ms(e.createdAt)}));
+  const reg=S.usrOk?new Set(S.usr.map(u=>u.id||u.uid)):null;
+  return Object.values(by).filter(p=>!reg||reg.has(p.uid)).sort((a,b)=>(b.joined||0)-(a.joined||0))}
+function enrDetail(k){const {rq,rentReq,activeLic}=enrParts(),pr=peopleRows(),byU={};pr.forEach(p=>byU[p.uid]=p);
+  const who=r=>({Member:r.name||(byU[r.uid]||{}).name||'',Contact:r.contact||(byU[r.uid]||{}).email||''});
+  if(k==='members')return{title:'Members',cols:['Name','Email','Phone','Joined'],rows:pr.map(p=>({Name:p.name||'(no name)',Email:p.email,Phone:p.phone,Joined:p.joined?fd(p.joined):''}))};
+  if(k==='renters'){const m={};rentReq.forEach(r=>{if(!r.uid)return;const x=m[r.uid]=m[r.uid]||{...who(r),Rentals:0,last:0};x.Rentals++;x.last=Math.max(x.last,ms(r.createdAt))});
+    return{title:'Renters',cols:['Member','Contact','Rentals','Last rental'],rows:Object.values(m).sort((a,b)=>b.last-a.last).map(x=>({Member:x.Member,Contact:x.Contact,Rentals:x.Rentals,'Last rental':x.last?fd(x.last):''}))}}
+  if(k==='active')return{title:'Active now',cols:['Member','Contact','Product','Tier','Account','Expires'],rows:activeLic.map(l=>{const r=rq[l.ticketId]||{};return{...who(r),Product:l.product||'',Tier:l.tier||'',Account:l.mt5AccountNumber||l.tradingViewUsername||'',Expires:l.expiryDate||'Lifetime'}})};
+  if(k==='rentals')return{title:'Rentals',cols:['Date','Member','Contact','Service','Tier','Ticket','Status'],rows:rentReq.slice().sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)).map(r=>({Date:fd(ms(r.createdAt)),...who(r),Service:r.title||r.service||'',Tier:r.tier||'',Ticket:r.ticketId||'',Status:r.status||'Received'}))};
+  const E=expRows().filter(x=>k==='expired'?x.left<0:x.left>=0);
+  return{title:k==='expired'?'Expired licences':'Ending in 7 days',cols:['Member','Contact','Product','Tier','Account','Ends','When'],rows:E.map(({l,left,name,contact})=>({Member:name,Contact:contact,Product:l.product||'',Tier:l.tier||'',Account:l.mt5AccountNumber||l.tradingViewUsername||'',Ends:l.expiryDate,When:left<0?'expired '+(-left)+' day'+(left===-1?'':'s')+' ago':left===0?'ends today':'in '+left+' day'+(left===1?'':'s')}))}}
+function fEnrDet(){const k=S.enrView,el=$('enrdet');if(!k){el.innerHTML='<p class="note">Tap a box above to see the people behind the number.</p>';return}
+  const d=enrDetail(k);el.innerHTML=listCard(d.title,d.rows,d.cols,0,'enrd');
+  $('enrdx').onclick=()=>exportRows(d.rows,d.title,'kingdom-trader-'+k,'enrdm');$('enrdc').onclick=()=>{S.enrView='';enrSummary();fEnrDet()}}
+$('enrsum').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;S.enrView=S.enrView===b.dataset.v?'':b.dataset.v;enrSummary();fEnrDet()};
+function fPlanDet(){const el=$('bkPlanDet'),k=S.bkPlan;if(!k||!PLANS[k]){el.innerHTML='';return}
+  const rows=realCon().filter(x=>x.plan===k&&(x.status==='active'||x.status==='pending')).sort((a,b)=>joined(b)-joined(a)).map(x=>({'Investment ID':x.invId||'(not given yet)',Member:x.name||x.email||'',Email:x.email||'',Amount:x.amount,Status:x.status==='pending'?'waiting for you':'active',Joined:fd(joined(x)),Matures:x.status==='active'?fd(matOf(x)):''}));
+  el.innerHTML=listCard(PLANS[k].n+': investors',rows,['Investment ID','Member','Email','Amount','Status','Joined','Matures'],0,'bkpd');
+  $('bkpdx').onclick=()=>exportRows(rows,PLANS[k].n.slice(0,30),'kingdom-trader-plan-'+k,'bkpdm');$('bkpdc').onclick=()=>{S.bkPlan='';fBooks()}}
+$('bkInv').onclick=e=>{const r=e.target.closest('[data-pl]');if(!r)return;S.bkPlan=S.bkPlan===r.dataset.pl?'':r.dataset.pl;fBooks()};
 
 /* ---------- SETTINGS ---------- */
 
