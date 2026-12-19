@@ -22,7 +22,7 @@ h2{font-size:24px;margin:22px 0 4px}h3{font-size:16px;margin:22px 0 8px}
 .note{color:var(--dim);font-size:13px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;position:static;z-index:4;margin:0 -18px 14px;padding:10px 12px;background:rgba(8,8,9,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .tabs::-webkit-scrollbar{display:none}
-.tab[data-t=orders]{--c:#5AA9FF}.tab[data-t=licenses]{--c:#B28DFF}.tab[data-t=wallet]{--c:#F2B84B}.tab[data-t=plans]{--c:#3DD6C6}.tab[data-t=products]{--c:#FF8A5B}.tab[data-t=settings]{--c:#A0A3AB}.tab[data-t=invs]{--c:#E7C65B}.tab[data-t=trf]{--c:#FF6FA8}.tab[data-t=offers]{--c:#FF9F43}
+.tab[data-t=orders]{--c:#5AA9FF}.tab[data-t=licenses]{--c:#B28DFF}.tab[data-t=wallet]{--c:#F2B84B}.tab[data-t=plans]{--c:#3DD6C6}.tab[data-t=products]{--c:#FF8A5B}.tab[data-t=settings]{--c:#A0A3AB}.tab[data-t=invs]{--c:#E7C65B}.tab[data-t=trf]{--c:#FF6FA8}.tab[data-t=offers]{--c:#FF9F43}.tab[data-t=books]{--c:#6FD3FF}#v-books{--c:#6FD3FF}
 #v-leads{--c:#FF6FA8}#v-money{--c:#2BAE72}.tab[data-t=leads]{--c:#FF6FA8}.tab[data-t=money]{--c:#2BAE72}#v-orders{--c:#5AA9FF}#v-licenses{--c:#B28DFF}#v-wallet{--c:#F2B84B}#v-plans{--c:#3DD6C6}#v-products{--c:#FF8A5B}#v-settings{--c:#A0A3AB}#v-invs{--c:#E7C65B}#v-trf{--c:#FF6FA8}#v-offers{--c:#FF9F43}#v-enr{--c:#7BD88F}.tab[data-t=enr]{--c:#7BD88F}
 section .card{border-top:2px solid var(--c,var(--line))}
 section h3,section .eyebrow{color:var(--c,var(--gold))}
@@ -83,6 +83,7 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
 
 <div class="wrap" id="app" hidden>
   <h2>Control room</h2><p class="note" id="clock"></p>
+  <div id="alerts"></div>
   <div class="tabs" id="tabs"></div>
 
   <section id="v-orders"><div class="card"><div class="eyebrow">Backup and clear old orders</div><p class="note">Downloads an Excel file with the orders and their licenses first. Only then can you delete them. Wallet and investment records are never touched.</p>
@@ -95,6 +96,14 @@ section .pill{border-color:color-mix(in srgb,var(--c,#888) 45%,var(--line))}
     <div class="g2"><div><label>Stage</label><select id="lst"><option value="">All</option><option value="New">New</option><option>Contacted</option><option>Quoted</option><option>Won</option><option>Lost</option></select></div><div><label>Search</label><input id="lq2" placeholder="Name, contact or words in the message"></div></div><div id="leadl"></div></section>
   <section id="v-money" hidden><h3>Money check</h3><p class="note">Real money only. Demo wallets are left out. Use this to see that our figures agree with the gateway.</p><div class="sx" id="mon"></div>
     <div class="card"><div class="eyebrow">Compare with the gateway</div><label>Balance shown in your MarzPay account now (USD)</label><input id="gwb" type="number" step="0.01" placeholder="e.g. 250.00"><div id="gwo" class="note" style="margin-top:8px"></div></div></section>
+  <section id="v-books" hidden><h3>Service wallets</h3><p class="note">One gateway collects everything. These are the separate books by service, built from your records. Real money only.</p>
+    <div id="bkTop"></div>
+    <h3>Bot rentals by tier</h3><div class="g2"><div><label>Month</label><input id="bkm" type="month"></div><div></div></div><p class="note">Renewals count as rentals. Tiers with no rentals in the month are listed too.</p><div id="bkTier"></div>
+    <h3>Custom builds</h3><div id="bkCustom"></div>
+    <h3>Investments by plan</h3><div id="bkInv"></div>
+    <h3>Member wallets</h3><div id="bkMem"></div>
+    <h3>Gateway fees and expected balance</h3><div id="bkFee"></div>
+  </section>
   <section id="v-wallet" hidden><h3>Wallet requests waiting</h3><p class="note">Real deposits, real withdrawals and bot payments are automatic and never appear here. This list is for demo requests and anything stuck.</p><div class="g2"><div><input id="wq" placeholder="Search member name or email"></div><div><select id="wt"><option value="">All types</option><option value="deposit">Deposits</option><option value="withdrawal">Withdrawals</option><option value="purchase">Purchases</option></select></div></div><div id="wal"></div></section>
   <section id="v-plans" hidden>
     <h3>Targets for new joiners</h3><p class="note">Changing a target updates what customers see on the plan cards. Members who already joined keep the target they saw when they joined.</p><div class="card" id="tgts"></div>
@@ -165,8 +174,8 @@ const ms=t=>t&&t.toMillis?t.toMillis():(typeof t==='number'?t:0),fd=t=>t?new Dat
 const say=(id,t,ok)=>{const e=$(id);e.textContent=t;e.style.color=ok?'var(--buy)':'var(--sell)'};
 const S={req:[],lic:[],led:[],con:[],wd:[],prod:[],trf:[],ps:[],off:[],sc:[],usr:[],usrOk:false,sel:new Set(),calc:null,subs:[]};
 const PLANS={w2:{n:'2-week plan',d:14},m1:{n:'1-month plan',d:30},m3:{n:'3-month plan',d:90},m6:{n:'6-month plan',d:180}};
-const TABS=[['orders','Orders'],['enr','Enrollments'],['leads','Leads'],['money','Money'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['instruments','Instruments'],['offers','Offers']];
-function tabs(){const w=S.led.filter(walPend).length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={wallet:w,plans:p,trf:S.trf.filter(t=>t.status==='out'&&t.dueBack-Date.now()<=3*D).length,enr:expRows().filter(x=>x.left>=0&&x.left<=3).length,leads:leadRows().filter(r=>!r.leadStatus).length};
+const TABS=[['orders','Orders'],['enr','Enrollments'],['leads','Leads'],['money','Money'],['books','Service wallets'],['licenses','Licenses'],['wallet','Wallet'],['plans','Plans'],['invs','Investments'],['trf','Transfers'],['products','Products'],['instruments','Instruments'],['offers','Offers']];
+function tabs(){const w=S.led.filter(walPend).length,p=realCon().filter(c=>c.status==='pending').length+S.wd.filter(x=>x.status==='requested').length,b={books:waitList().length,wallet:w,plans:p,trf:S.trf.filter(t=>t.status==='out'&&t.dueBack-Date.now()<=3*D).length,enr:expRows().filter(x=>x.left>=0&&x.left<=3).length,leads:leadRows().filter(r=>!r.leadStatus).length};
   const tb=$('tabs'),prev=tb.scrollLeft;
   tb.innerHTML=TABS.map(([k,n])=>`<button class="tab ${cur===k?'on':''}" data-t="${k}">${n}${b[k]?`<b>${b[k]}</b>`:''}</button>`).join('');
   tb.scrollLeft=prev;
@@ -446,7 +455,8 @@ function fMoney(){const R=S.led.filter(e=>String(e.mode||'').toLowerCase()==='re
     `<div class="card"><div class="eyebrow">Do the figures agree?</div><p class="note">Received − paid out = ${money(gross)}. Wallets + bot income + money in plans = ${money(held+rent+(planIn-planOut))}.</p><p><span class="pill ${Math.abs(check)<0.02?'ok':'bad'}">${Math.abs(check)<0.02?'Records agree':'Difference '+money(check)}</span></p></div>`;
   S.gross=gross;gwo()}
 function gwo(){const v=parseFloat($('gwb').value);if(!(v>=0)||S.gross==null){$('gwo').textContent='';return}
-  const d=Math.round((v-S.gross)*100)/100;$('gwo').innerHTML=`By our records the gateway should hold about <b>${money(S.gross)}</b> (received − paid out). You entered <b>${money(v)}</b>. Difference: <b>${money(d)}</b>${d<0?' — usually gateway charges and fees; if it keeps growing, check the gateway statement.':d>0?' — the gateway holds more than our records show; check for deposits that were not credited.':' — they match.'}`;try{localStorage.setItem('ktGw',String(v))}catch(e){}}
+  const exp=Math.round((S.gross+(S.orderIn||0)-(S.feeU||0))*100)/100,d=Math.round((v-exp)*100)/100;
+  $('gwo').innerHTML=`By our records the gateway should hold about <b>${money(exp)}</b> (received − paid out${S.payOk?' + paid orders − gateway fees':''}). You entered <b>${money(v)}</b>. Difference: <b>${money(d)}</b>${Math.abs(d)<0.02?' — they match.':d<0?' — the gateway holds less than our records say. Check the gateway statement, and for fees that were not recorded.':' — the gateway holds more than our records show; check for deposits that were not credited.'}`;try{localStorage.setItem('ktGw',String(v))}catch(e){}}
 $('gwb').oninput=gwo;try{const sv=localStorage.getItem('ktGw');if(sv)$('gwb').value=sv}catch(e){}
 
 /* ---------- ENROLLMENTS ---------- */
@@ -533,17 +543,69 @@ $('lics').addEventListener('click',async e=>{
     await updateDoc(ref,{accounts:N,accountInstruments:m,mt5AccountNumber:String(l.mt5AccountNumber||'')===a?(N[0]||''):(l.mt5AccountNumber||''),lastChangeAt:Date.now(),changeLog:logE({kind:'account',from:a,to:''})})}
   }catch(er){alert(er.message)}});
 
+
+/* ---------- SERVICE WALLETS, ALERTS, FEES ---------- */
+S.pay=[];S.payOk=false;S.orderIn=0;S.feeU=0;
+const isReal=e=>String(e.mode||'').toLowerCase()==='real';
+const monKey=t=>new Date(t+EAT).toISOString().slice(0,7);
+const waitList=()=>S.led.filter(e=>e.waitState==='funds'&&e.status==='pending').sort((a,b)=>(+a.waitSince||0)-(+b.waitSince||0));
+const bx=(t,n,sub)=>`<div class="card" style="min-width:155px;flex:1"><div class="eyebrow">${t}</div><div style="font-size:22px;font-weight:600">${n}</div><div class="note">${sub||''}</div></div>`;
+const reqByTicket=()=>{const m={};S.req.forEach(r=>{if(r.ticketId)m[r.ticketId]=r});return m};
+const orderPays=()=>S.pay.filter(p=>p.status==='paid'&&p.ticketId&&p.kind!=='deposit'&&p.kind!=='payout');
+function calcPay(){
+  S.orderIn=S.payOk?orderPays().reduce((a,p)=>a+(+p.amountUsd||0),0):0;
+  let u=0,n=0,c=0,po=0,miss=0;
+  S.pay.filter(x=>x.status==='paid'&&+x.expectedUgx>0&&+x.amountUsd>0).forEach(x=>{
+    if(+x.feeUgx>0){const f=x.feeUgx*x.amountUsd/x.expectedUgx;u+=f;n++;if(x.kind==='payout')po+=f;else c+=f}else miss++});
+  S.feeU=Math.round(u*100)/100;S.feeInfo={n,c,po,miss}}
+function fAlerts(){const L=waitList(),tot=L.reduce((a,e)=>a-(+e.amount||0),0);
+  $('alerts').innerHTML=L.length?`<div class="card" style="border:1px solid var(--sell);margin-bottom:12px"><div class="eyebrow" style="color:var(--sell)">Action needed</div>
+  <b>${L.length} withdrawal${L.length===1?'':'s'} waiting for funds · ${money(tot)}</b>
+  <p class="note">Members see "pending". Top up the MarzPay wallet and the server sends them by itself, within about 5 minutes.</p>
+  <table><tr><th>Member</th><th class="num">Amount</th><th>Waiting since</th><th>Reason</th></tr>${L.slice(0,15).map(e=>`<tr><td>${esc(e.name||e.uid||'')}</td><td class="num">${money(-(+e.amount||0))}</td><td>${e.waitSince?new Date(+e.waitSince).toLocaleString('en-GB',{timeZone:'Africa/Kampala',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—'}</td><td class="note">${esc(e.waitReason||'')}</td></tr>`).join('')}</table>${L.length>15?`<p class="note">and ${L.length-15} more</p>`:''}</div>`:''}
+function fBooks(){
+  if(!$('bkm').value)$('bkm').value=monKey(Date.now());
+  const mk=$('bkm').value,R=S.led.filter(isReal),sm=L=>L.reduce((a,e)=>a+(+e.amount||0),0),
+    held=sm(R.filter(e=>e.status==='completed'))+sm(R.filter(e=>(e.status==='pending'||e.status==='processing')&&e.amount<0)),
+    purch=R.filter(e=>e.type==='purchase'&&e.status==='completed'),rq=reqByTicket();
+  // bot rentals by tier
+  const g={};
+  S.prod.forEach(p=>(p.tiers||[]).forEach(t=>{const k=(p.name||p.id)+' · '+(t.name||t.key);g[k]=g[k]||{k,mc:0,ma:0,ac:0,aa:0}}));
+  purch.forEach(e=>{const r=rq[e.refId]||{},prod=String(r.title||'').split(' — ')[0]||'Bot',k=prod+' · '+(r.tier||'Unknown tier'),a=-(+e.amount||0);
+    const x=g[k]=g[k]||{k,mc:0,ma:0,ac:0,aa:0};x.ac++;x.aa+=a;if(monKey(ms(e.createdAt)||ms(e.completedAt))===mk){x.mc++;x.ma+=a}});
+  const T=Object.values(g).sort((a,b)=>b.mc-a.mc||b.aa-a.aa),withM=T.filter(x=>x.mc>0),rentAll=-sm(purch);
+  const lab=x=>x.mc===0?'<span class="pill bad">none this month</span>':(x===withM[0]?'<span class="pill ok">most rented</span>':(withM.length>=3&&x===withM[withM.length-1]?'<span class="pill mid">lowest</span>':''));
+  $('bkTier').innerHTML=T.length?`<table><tr><th>Product · tier</th><th class="num">This month</th><th class="num">Income</th><th class="num">All time</th><th class="num">Income</th><th></th></tr>${T.map(x=>`<tr><td>${esc(x.k)}</td><td class="num">${x.mc}</td><td class="num">${money(x.ma)}</td><td class="num">${x.ac}</td><td class="num">${money(x.aa)}</td><td>${lab(x)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="num"><b>${T.reduce((a,x)=>a+x.mc,0)}</b></td><td class="num"><b>${money(T.reduce((a,x)=>a+x.ma,0))}</b></td><td class="num"><b>${T.reduce((a,x)=>a+x.ac,0)}</b></td><td class="num"><b>${money(rentAll)}</b></td><td></td></tr></table>`:'<p class="note">No rentals yet.</p>';
+  // custom builds (paid through the gateway directly, not from member wallets)
+  let custIn=0,custN=0,custM=0,othIn=0,othN=0;
+  if(S.payOk)orderPays().forEach(p=>{const r=rq[p.ticketId]||{},isC=/custom/i.test((r.service||'')+' '+(r.title||'')),a=+p.amountUsd||0,t=Date.parse(p.paidAt||p.createdAt||0)||0;
+    if(isC){custIn+=a;custN++;if(t&&monKey(t)===mk)custM+=a}else{othIn+=a;othN++}});
+  $('bkCustom').innerHTML=S.payOk?`<div style="display:flex;gap:10px;flex-wrap:wrap">${bx('Custom builds',money(custIn),custN+' paid · '+money(custM)+' in the selected month')}${bx('Other paid orders',money(othIn),othN+' paid directly through the gateway')}</div>`:'<p class="note">Cannot read the payments records yet, so this is not shown. See the note under Gateway fees.</p>';
+  // investments by plan
+  const W=walletRows();
+  $('bkInv').innerHTML=`<table><tr><th>Plan wallet</th><th class="num">Home capital</th><th class="num">Held now</th></tr>${W.map(r=>`<tr><td>${r.n}</td><td class="num">${money(r.home)}</td><td class="num"><b>${money(r.held)}</b></td></tr>`).join('')}<tr><td><b>Total</b></td><td class="num"><b>${money(W.reduce((a,r)=>a+r.home,0))}</b></td><td class="num"><b>${money(W.reduce((a,r)=>a+r.held,0))}</b></td></tr></table><p class="note">Move money between plans on the Transfers tab.</p>`;
+  const invHeld=W.reduce((a,r)=>a+r.held,0);
+  // member wallets
+  const bal={},nm={};R.forEach(e=>{if(!e.uid)return;if(e.name)nm[e.uid]=e.name;if(e.status==='completed'||((e.status==='pending'||e.status==='processing')&&e.amount<0))bal[e.uid]=(bal[e.uid]||0)+(+e.amount||0)});
+  const BL=Object.entries(bal).filter(([,v])=>v>0.004).sort((a,b)=>b[1]-a[1]);
+  $('bkMem').innerHTML=`<p class="note">${BL.length} member${BL.length===1?'':'s'} hold money in their wallet: ${money(held)} in total. This is money we owe them, not income.</p>`+(BL.length?`<table><tr><th>Member</th><th class="num">Balance</th></tr>${BL.slice(0,10).map(([u,v])=>`<tr><td>${esc(nm[u]||u)}</td><td class="num">${money(v)}</td></tr>`).join('')}</table>${BL.length>10?`<p class="note">Largest 10 of ${BL.length} shown.</p>`:''}`:'');
+  // fees and expected gateway balance
+  const dep=sm(R.filter(e=>e.type==='deposit'&&e.status==='completed')),wd=-sm(R.filter(e=>e.type==='withdrawal'&&e.status==='completed')),F=S.feeInfo||{n:0,c:0,po:0,miss:0},exp=Math.round((dep-wd+S.orderIn-S.feeU)*100)/100;
+  $('bkFee').innerHTML=(S.payOk?`<div style="display:flex;gap:10px;flex-wrap:wrap">${bx('Gateway fees',money(S.feeU),F.n+' payments · collections '+money(F.c)+' · payouts '+money(F.po))}${bx('Gateway should hold',money(exp),'received − paid out + paid orders − fees')}</div>${F.miss?`<p class="note">${F.miss} paid payment${F.miss===1?' has':'s have'} no fee recorded (made before fee recording started, or the gateway did not report one). Their fees are not in the figures above.</p>`:''}<p class="note">To compare with the real MarzPay balance, type it into the box on the Money tab.</p>`:`<p class="note">The fee figures need read access to the payments records. In Firebase, open Firestore, then Rules, and add inside the main block: <span class="mono">match /payments/{id} { allow read: if request.auth != null && request.auth.token.email == 'thekingdomtrader7@gmail.com'; }</span>. Then publish the rules and reload this page.</p>`);
+  $('bkTop').innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap">${bx('Member wallets',money(held),'owed to members')}${bx('Bot rentals',money(rentAll),'income from wallets')}${bx('Custom builds',S.payOk?money(custIn):'—','paid directly')}${bx('Investments',money(invHeld),'held across plan wallets')}${bx('Gateway fees',S.payOk?money(S.feeU):'—','recorded so far')}</div>`}
+$('bkm').onchange=fBooks;
+
 /* ---------- SETTINGS ---------- */
 
 /* ---------- LOGIN AND LIVE DATA ---------- */
 $('go').onclick=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value.trim(),$('pw').value)}catch(x){say('lm','Wrong email or password.')}};
 $('out').onclick=()=>signOut(auth);
-const all=()=>{fExp();fLeads();fMoney();fEnr();fOff();bkInfo();fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods();ins()};
+const all=()=>{calcPay();fAlerts();fBooks();fExp();fLeads();fMoney();fEnr();fOff();bkInfo();fTgt();tabs();orders();lics();wal();plans();fInv();fWal();fMv();fTrk();prods();ins()};
 onAuthStateChanged(auth,u=>{S.subs.forEach(f=>f());S.subs=[];const ok=!!u&&u.email===ADMIN;$('login').hidden=ok;$('app').hidden=!ok;$('out').hidden=!u;
   if(u&&!ok){say('lm','This email is not the owner. Logged out.');signOut(auth);return}
   if(!ok)return;
   const w=(n,k)=>S.subs.push(onSnapshot(collection(db,n),s=>{S[k]=snap(s);all()},e=>console.error(n,e)));
-  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');w('planSettings','ps');w('offers','off');w('siteContent','sc');S.subs.push(onSnapshot(collection(db,'users'),s=>{S.usr=snap(s);S.usrOk=true;all()},e=>{S.usrOk=false;console.error('users',e)}));onSnapshot(collection(db,'planSettings'),s=>{const have=new Set(s.docs.map(d=>d.id));Object.keys(DEF).forEach(k=>{if(!have.has(k))setDoc(doc(db,'planSettings',k),{target:DEF[k],updatedAt:Date.now()}).catch(()=>{})})},()=>{});
+  w('requests','req');w('licenses','lic');w('ledger','led');w('contributions','con');w('withdrawals','wd');w('products','prod');w('transfers','trf');w('planSettings','ps');w('offers','off');w('siteContent','sc');S.subs.push(onSnapshot(collection(db,'payments'),s=>{S.pay=snap(s);S.payOk=true;all()},e=>{S.payOk=false;console.error('payments',e)}));S.subs.push(onSnapshot(collection(db,'users'),s=>{S.usr=snap(s);S.usrOk=true;all()},e=>{S.usrOk=false;console.error('users',e)}));onSnapshot(collection(db,'planSettings'),s=>{const have=new Set(s.docs.map(d=>d.id));Object.keys(DEF).forEach(k=>{if(!have.has(k))setDoc(doc(db,'planSettings',k),{target:DEF[k],updatedAt:Date.now()}).catch(()=>{})})},()=>{});
   setInterval(()=>{$('clock').textContent=new Date().toLocaleString('en-GB',{timeZone:'Africa/Kampala'})+' EAT'},1000)});
 </script>
 </body>
